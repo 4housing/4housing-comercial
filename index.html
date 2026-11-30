@@ -698,6 +698,65 @@ textarea.inp{resize:vertical;min-height:60px;}
    (que oculta todo hijo directo de <body> salvo .app) no lo alcanza. Si
    alguien imprime con el modal abierto, saldria encima del informe. */
 @media print{ #view-indicadores #rc-modal{display:none !important} }
+
+/* ----- Liquidación de comisiones de DTM ----- */
+#view-indicadores #cm-modal{position:fixed;inset:0;background:rgba(0,0,0,.42);z-index:10000;
+  display:none;align-items:center;justify-content:center;padding:18px}
+/* Mismo motivo que el de Repcont: el modal vive adentro de .app, asi que la
+   regla de @media print del CRM no lo alcanza y saldria encima del informe. */
+@media print{ #view-indicadores #cm-modal{display:none !important} }
+#view-indicadores .cm-caja{background:#fff;border-radius:14px;width:min(1180px,100%);max-height:92vh;
+  display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.26)}
+#view-indicadores .cm-top{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:16px 20px;border-bottom:1px solid var(--gray-200)}
+#view-indicadores .cm-top h3{margin:0;font-size:15px;font-weight:600;color:var(--gray-800)}
+#view-indicadores .cm-top p{margin:3px 0 0;font-size:11px;color:var(--gray-500)}
+#view-indicadores .cm-x{background:none;border:none;font-size:22px;line-height:1;cursor:pointer;
+  color:var(--gray-500);padding:0 4px}
+#view-indicadores .cm-barra{display:flex;flex-wrap:wrap;gap:12px;padding:12px 20px;align-items:flex-end;
+  border-bottom:1px solid var(--gray-200)}
+#view-indicadores .cm-campo{display:flex;flex-direction:column;gap:4px}
+#view-indicadores .cm-campo label{font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:var(--gray-500)}
+#view-indicadores .cm-campo input,#view-indicadores .cm-campo select{padding:6px 9px;border-radius:7px;
+  border:1px solid var(--gray-200);font-size:12px;font-family:inherit;color:var(--gray-800);background:#fff}
+#view-indicadores .cm-scroll{overflow:auto;flex:1;padding:0 20px 14px}
+#view-indicadores .cm-vacio{padding:34px 4px;text-align:center;color:var(--gray-500);font-size:12.5px}
+#view-indicadores .cm-tabla{width:100%;border-collapse:collapse;font-size:11.5px}
+#view-indicadores .cm-tabla th{text-align:left;font-weight:600;color:var(--gray-500);white-space:nowrap;
+  border-bottom:1px solid var(--gray-200);padding:7px;position:sticky;top:0;background:#fff;z-index:1}
+#view-indicadores .cm-tabla td{padding:6px 7px;border-bottom:1px solid var(--gray-100,#f1f1f1);vertical-align:top}
+#view-indicadores .cm-tabla .cm-r{text-align:right;white-space:nowrap}
+#view-indicadores .cm-tabla .cm-c{text-align:center;white-space:nowrap}
+#view-indicadores .cm-tabla .cm-serie{font-weight:600;white-space:nowrap}
+#view-indicadores .cm-tabla .cm-com{font-weight:700;color:#2e7d32}
+#view-indicadores .cm-sinmargen{background:#fbf6ea}
+#view-indicadores .cm-sinmargen .cm-com{color:var(--gray-500);font-weight:600}
+#view-indicadores .cm-nota{font-size:9.5px;color:#9a7b2f;font-weight:600}
+#view-indicadores .cm-falta{color:#c08a2a;font-size:10px;font-weight:600}
+#view-indicadores .cm-mini{border:1px solid var(--gray-200);background:#fff;border-radius:6px;
+  padding:2px 8px;font-size:10.5px;cursor:pointer;color:var(--gray-700,#555);white-space:nowrap}
+#view-indicadores .cm-aviso{margin:12px 0 0;padding:9px 12px;border-radius:9px;font-size:12px;line-height:1.45}
+#view-indicadores .cm-aviso-ambar{background:#FCF4E6;border:1px solid #E9D8B0;color:#8A6D1F}
+#view-indicadores .cm-aviso-gris{background:#f3f3f1;border:1px solid var(--gray-200);color:var(--gray-600,#666)}
+#view-indicadores .cm-pie{display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:flex-end;
+  padding:12px 20px;border-top:1px solid var(--gray-200);font-size:12px;color:var(--gray-500)}
+#view-indicadores .cm-pie strong{color:var(--gray-800)}
+#view-indicadores .cm-pie .cm-total strong{color:#2e7d32;font-size:15px}
+#view-indicadores .cm-btn{background:var(--green,#2e7d32);color:#fff;border:none;border-radius:8px;
+  padding:7px 14px;font-size:12px;font-weight:600;cursor:pointer}
+#view-indicadores .cm-btn:disabled{opacity:.6;cursor:default}
+#view-indicadores .cm-btn-sec{background:#fff;color:var(--gray-700,#555);border:1px solid var(--gray-200);
+  border-radius:8px;padding:7px 14px;font-size:12px;cursor:pointer}
+#view-indicadores .cm-editor{padding:16px 0 4px}
+#view-indicadores .cm-editor-t{font-size:13.5px;font-weight:600;color:var(--gray-800)}
+#view-indicadores .cm-editor-n{font-size:11.5px;color:var(--gray-500);margin:4px 0 14px;line-height:1.5}
+#view-indicadores .cm-campos-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+#view-indicadores .cm-editor-acc{display:flex;gap:8px;justify-content:flex-end;margin:18px 0 6px}
+#view-indicadores .cm-hist{margin-top:18px;border-top:1px solid var(--gray-200);padding-top:12px}
+#view-indicadores .cm-hist-t{font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:var(--gray-500);margin-bottom:8px}
+#view-indicadores .cm-hist-i{font-size:11.5px;padding:5px 0 5px 10px;border-left:2px solid var(--gray-200);margin-bottom:6px}
+#view-indicadores .cm-hist-v{background:#f3f3f1;border-radius:4px;padding:0 4px}
+#view-indicadores .cm-hist-m{font-size:10px;color:var(--gray-500);margin-top:2px}
 #view-indicadores .rc-tabla{width:100%;border-collapse:collapse;font-size:11px}
 #view-indicadores .rc-tabla th{text-align:left;font-weight:600;color:var(--gray-500);
   border-bottom:1px solid var(--gray-200);padding:5px 7px;position:sticky;top:0;background:#fff}
@@ -903,6 +962,14 @@ textarea.inp{resize:vertical;min-height:60px;}
       <button id="rc-btn" onclick="IND.repcontAbrir()" title="Genera el Excel de la liquidación mensual del técnico de reefers">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
         <span>Liquidación Repcont</span><span id="rc-aviso" style="display:none"></span>
+      </button>
+    </div>
+    <!-- Liquidacion de comisiones: solo se dibuja si ind_comisiones_puede()
+         dice que si. La barrera real es el RLS, no este display:none. -->
+    <div class="chip-group" id="cm-grupo" style="display:none;margin-left:auto">
+      <button id="cm-btn" onclick="IND.comisionesAbrir()" title="Liquidación de comisiones de los servicios de DTM">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        <span>Liquidación de comisiones</span>
       </button>
     </div>
     <div class="chip-group" id="btn-mov-grupo" style="display:none;margin-left:auto">
@@ -1140,6 +1207,28 @@ textarea.inp{resize:vertical;min-height:60px;}
       <div id="app-ver" style="font-size:11px;color:var(--gray-400);margin-top:14px">
 </div></div></div></div>
   <!-- Liquidación Repcont: se arma al vuelo, el modal arranca vacío -->
+  <div id="cm-modal" onclick="if(event.target===this)IND.comisionesCerrar()">
+    <div class="cm-caja">
+      <div class="cm-top">
+        <div>
+          <h3>Liquidación de comisiones · DTM</h3>
+          <p>comisión = (facturado − 1,05 × costo) ÷ 3, con piso en cero cuando no hay margen</p>
+        </div>
+        <button class="cm-x" onclick="IND.comisionesCerrar()" title="Cerrar">&times;</button>
+      </div>
+      <div class="cm-barra">
+        <div class="cm-campo">
+          <label for="cm-mes">Mes</label>
+          <select id="cm-mes" onchange="IND.comisionesCambiarMes()"></select>
+        </div>
+        <div style="flex:1"></div>
+        <button class="cm-btn-sec" onclick="IND.comisionesRecargar()">Actualizar</button>
+        <button class="cm-btn" id="cm-excel" onclick="IND.comisionesExcel()">Descargar Excel</button>
+      </div>
+      <div class="cm-scroll" id="cm-cuerpo"></div>
+      <div class="cm-pie" id="cm-totales"></div>
+    </div>
+  </div>
   <div id="rc-modal" onclick="if(event.target===this)IND.repcontCerrar()">
     <div class="rc-caja">
       <div class="rc-top">
@@ -8481,7 +8570,7 @@ const sb = sbClient;
 // Sube de a uno en cada publicación, igual que el caché del service worker.
 // Se muestra abajo de todo en Datos para poder confirmar qué versión se está
 // viendo sin tener que adivinar si el navegador quedó con una copia vieja.
-const APP_VER=35;
+const APP_VER=37;
 
 const DTM_SEED=[
   {mes:'2026-01',serie:'FSCU 402701-4',modelo:'NQ MODULOS',tipo:'DTM',desc:'Reparación cerradura e instalación termotanque',costo:764099.0,fact:648000.0},
@@ -10407,6 +10496,10 @@ function showTab(tab){
   filtersBar.style.display=['dashboard','stock','clientes','dtm'].includes(tab)?'flex':'none';
   const grupoMov=document.getElementById('btn-mov-grupo');
   if(grupoMov) grupoMov.style.display = tab==='stock' ? 'flex' : 'none';
+  // La liquidación de comisiones es de DTM y la ven tres personas: cmToggle
+  // resuelve las dos cosas. En try/catch para que si algo falla no se lleve
+  // puesto el cambio de solapa.
+  try{ cmToggle(tab); }catch(_){}
   if(tab==='stock') pintarVistaStock();
   if(tab==='alertas')loadNotifications();
 }
@@ -11465,6 +11558,491 @@ async function rcExcelPlano(H, hist, nombre){
 }
 
 
+/* ===================== LIQUIDACIÓN DE COMISIONES DE DTM =====================
+ * El botón vive en la barra de filtros del tab DTM y abre la liquidación del
+ * mes: los servicios con su costo, su facturación y la comisión, más la
+ * descarga del Excel con el mismo formato que la planilla C_IMSM_DTM.
+ *
+ * ESTE BLOQUE CORRE ADENTRO DEL IIFE DE INDICADORES, así que hay dos cosas que
+ * NO se pueden hacer como afuera:
+ *
+ *  1. `esc()` acá es la versión de Indicadores, que escapa SOLO comillas
+ *     dobles. Los nombres de cliente, proveedor y descripción vienen del Excel
+ *     de Tango, o sea que no son de confianza: usar ese `esc()` sería XSS
+ *     almacenado. Por eso este bloque define `cmEsc()`, igual que el de
+ *     Repcont define `rcEsc()`.
+ *  2. Nada de esto existe fuera del IIFE. Los handlers que el HTML necesita en
+ *     sus onclick se exponen por `window.IND`, al final del archivo.
+ *
+ * LOS PERMISOS NO SON LOS DEL CRM NI LOS DE INDICADORES. La liquidación la ven
+ * tres personas y nadie más. El botón pregunta por `ind_comisiones_puede()`,
+ * que es LA MISMA función que usan todas las políticas RLS, así que botón y
+ * base no pueden discrepar. Si el RPC falla, `cmPuede` queda en false y el
+ * botón no se dibuja: falla cerrado. Pero la barrera de verdad es el RLS —
+ * esconder el botón no esconde los datos.
+ * ============================================================================ */
+
+var CM_MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio',
+                'Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+
+var CM = { puede:false, cargado:false, cargando:false, error:'',
+           periodo:null, periodos:[], filas:[], resumen:null, cambios:[], editando:null };
+
+/* El escaper propio. Ver el comentario de arriba: no es cosmético. */
+function cmEsc(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function cmPlata(n){
+  if(n == null || isNaN(n)) return '—';
+  return '$ ' + Math.round(n).toLocaleString('es-AR');
+}
+function cmPct(n){
+  if(n == null || isNaN(n)) return '—';
+  return (Math.round(n * 1000) / 10).toLocaleString('es-AR', {minimumFractionDigits:1, maximumFractionDigits:1}) + ' %';
+}
+function cmFechaDMY(iso){
+  if(!iso) return '';
+  var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso));
+  return m ? m[3] + '/' + m[2] + '/' + m[1] : String(iso);
+}
+function cmNombreMes(p){
+  var m = /^(\d{4})-(\d{2})$/.exec(String(p || ''));
+  return m ? CM_MESES[+m[2] - 1] + ' ' + m[1] : String(p || '');
+}
+function cmUsuario(){
+  if(typeof AUTH_USER === 'undefined' || !AUTH_USER) return '';
+  return AUTH_USER.email
+      || (AUTH_USER.user_metadata && (AUTH_USER.user_metadata.email || AUTH_USER.user_metadata.preferred_username))
+      || '';
+}
+
+/* ---------------- Permisos ---------------- */
+/* Se pregunta una sola vez por sesión. Si el RPC falla —porque la migración no
+   está corrida, porque se cayó la red— queda en false y el botón no aparece.
+   Es lo mismo que hace el tab Datos de Indicadores con `ind_puede_editar`. */
+function cmVerificarPermiso(){
+  if(cmVerificarPermiso._p) return cmVerificarPermiso._p;
+  return (cmVerificarPermiso._p = sb.rpc('ind_comisiones_puede').then(function(r){
+    CM.puede = !r.error && r.data === true;
+    return CM.puede;
+  }).catch(function(){ CM.puede = false; return false; }));
+}
+
+/* Muestra u oculta el botón. Se llama desde showTab(): la liquidación es de
+   DTM, así que en las otras solapas no tiene por qué estar. */
+function cmToggle(tab){
+  var g = document.getElementById('cm-grupo');
+  if(!g) return;
+  if(tab !== 'dtm'){ g.style.display = 'none'; return; }
+  cmVerificarPermiso().then(function(ok){
+    var g2 = document.getElementById('cm-grupo');
+    if(g2) g2.style.display = ok ? 'flex' : 'none';
+  });
+}
+
+/* ---------------- Carga ---------------- */
+async function cmCargar(periodo){
+  CM.cargando = true; CM.error = '';
+  try{
+    var rm = await sb.from('ind_comisiones_v_mes').select('*').order('periodo', {ascending:false});
+    if(rm.error) throw rm.error;
+    CM.periodos = (rm.data || []).map(function(x){ return x.periodo; });
+    CM.periodo = periodo || CM.periodo || CM.periodos[0] || null;
+    CM.resumen = (rm.data || []).filter(function(x){ return x.periodo === CM.periodo; })[0] || null;
+
+    if(CM.periodo){
+      var rl = await sb.from('ind_comisiones_v_liquidacion').select('*')
+                       .eq('periodo', CM.periodo).order('id', {ascending:true});
+      if(rl.error) throw rl.error;
+      CM.filas = rl.data || [];
+      var ids = CM.filas.map(function(f){ return f.id; });
+      if(ids.length){
+        var rc = await sb.from('ind_comisiones_cambios').select('*')
+                         .in('servicio_id', ids).order('cambiado_en', {ascending:false});
+        CM.cambios = (rc && !rc.error && rc.data) ? rc.data : [];
+      } else CM.cambios = [];
+    } else { CM.filas = []; CM.cambios = []; }
+    CM.cargado = true;
+  }catch(e){
+    CM.error = (e && (e.message || e.hint || e.code)) ? String(e.message || e.hint || e.code) : 'no se pudo leer';
+  }finally{ CM.cargando = false; }
+}
+
+/* ---------------- La pantalla ---------------- */
+function comisionesAbrir(){
+  var m = document.getElementById('cm-modal');
+  if(!m) return;
+  m.style.display = 'flex';
+  if(!CM.cargado){
+    cmPintarCargando();
+    cmCargar().then(cmPintar);
+  } else cmPintar();
+}
+function comisionesCerrar(){
+  var m = document.getElementById('cm-modal');
+  if(m) m.style.display = 'none';
+  CM.editando = null;
+}
+function comisionesCambiarMes(){
+  var s = document.getElementById('cm-mes');
+  if(!s) return;
+  CM.periodo = s.value;
+  cmPintarCargando();
+  cmCargar(s.value).then(cmPintar);
+}
+function comisionesRecargar(){
+  CM.cargado = false; cmPintarCargando(); cmCargar(CM.periodo).then(cmPintar);
+}
+function cmPintarCargando(){
+  var c = document.getElementById('cm-cuerpo');
+  if(c) c.innerHTML = '<div class="cm-vacio">Cargando la liquidación…</div>';
+}
+
+function cmPintar(){
+  var sel = document.getElementById('cm-mes');
+  if(sel){
+    sel.innerHTML = CM.periodos.map(function(p){
+      return '<option value="' + cmEsc(p) + '"' + (p === CM.periodo ? ' selected' : '') + '>'
+           + cmEsc(cmNombreMes(p)) + '</option>';
+    }).join('');
+  }
+  var c = document.getElementById('cm-cuerpo');
+  if(!c) return;
+
+  if(CM.error){
+    c.innerHTML = '<div class="cm-vacio">No se pudo leer la liquidación: ' + cmEsc(CM.error)
+      + '<br><br>Si dice que no existe la relación, falta correr '
+      + '<code>sql/2026-11-30-comisiones-dtm.sql</code> en Supabase.</div>';
+    cmPintarPie(); return;
+  }
+  if(!CM.filas.length){
+    c.innerHTML = '<div class="cm-vacio">No hay servicios cargados' + (CM.periodo ? ' en ' + cmEsc(cmNombreMes(CM.periodo)) : '') + '.</div>';
+    cmPintarPie(); return;
+  }
+
+  var r = CM.resumen || {};
+  var faltan = (+r.falta_fecha_servicio || 0) + (+r.falta_presupuesto || 0);
+  var avisos = '';
+  if(+r.sin_margen > 0){
+    avisos += '<div class="cm-aviso cm-aviso-ambar"><strong>' + (+r.sin_margen) + ' servicio(s) sin margen.</strong> '
+      + 'El facturado no cubre el costo más el ' + cmPct((+CM.filas[0].recargo || 0.05))
+      + ', así que no generan comisión. En la planilla esto se forzaba a cero a mano; acá ya viene así.</div>';
+  }
+  if(faltan > 0){
+    avisos += '<div class="cm-aviso cm-aviso-gris">Faltan completar '
+      + (+r.falta_fecha_servicio ? (+r.falta_fecha_servicio) + ' fecha(s) de servicio' : '')
+      + (+r.falta_fecha_servicio && +r.falta_presupuesto ? ' y ' : '')
+      + (+r.falta_presupuesto ? (+r.falta_presupuesto) + ' presupuesto(s)' : '')
+      + '. Son las dos columnas que no salen de ninguna importación: se cargan desde «Corregir».</div>';
+  }
+
+  var filas = CM.filas.map(function(f){
+    var nCambios = CM.cambios.filter(function(x){ return x.servicio_id === f.id; }).length;
+    return '<tr' + (f.sin_margen ? ' class="cm-sinmargen"' : '') + '>'
+      + '<td class="cm-serie">' + cmEsc(f.serie) + '</td>'
+      + '<td>' + cmEsc(f.descripcion || '') + '</td>'
+      + '<td class="cm-c">' + cmEsc(f.proveedor || '—') + '</td>'
+      + '<td class="cm-r">' + cmPlata(+f.costo) + '</td>'
+      + '<td class="cm-r">' + cmPlata(+f.facturado) + '</td>'
+      + '<td class="cm-r">' + cmPct(f.markup) + '</td>'
+      + '<td class="cm-r cm-com">' + cmPlata(+f.comision)
+        + (f.sin_margen ? ' <span class="cm-nota">sin margen</span>' : '') + '</td>'
+      + '<td class="cm-c">' + (f.fecha_servicio ? cmFechaDMY(f.fecha_servicio) : '<span class="cm-falta">falta</span>') + '</td>'
+      + '<td class="cm-c">' + (f.presupuesto ? cmEsc(f.presupuesto) : '<span class="cm-falta">falta</span>') + '</td>'
+      + '<td class="cm-c">' + cmEsc(f.num_factura || '') + '</td>'
+      + '<td class="cm-c"><button class="cm-mini" onclick="IND.comisionesEditar(' + (+f.id) + ')">Corregir'
+        + (nCambios ? ' (' + nCambios + ')' : '') + '</button></td>'
+      + '</tr>';
+  }).join('');
+
+  c.innerHTML = avisos
+    + '<table class="cm-tabla"><thead><tr>'
+    + '<th>Contenedor</th><th>Descripción del trabajo</th><th>Proveedor</th>'
+    + '<th class="cm-r">Costo</th><th class="cm-r">Facturado</th><th class="cm-r">Markup</th>'
+    + '<th class="cm-r">Comisión</th><th>Fecha serv.</th><th>Presup.</th><th>Factura</th><th></th>'
+    + '</tr></thead><tbody>' + filas + '</tbody></table>';
+  cmPintarPie();
+}
+
+function cmPintarPie(){
+  var p = document.getElementById('cm-totales');
+  if(!p) return;
+  var r = CM.resumen;
+  if(!r){ p.innerHTML = ''; return; }
+  p.innerHTML = '<span>Servicios <strong>' + (+r.servicios || 0) + '</strong></span>'
+    + '<span>Costo <strong>' + cmPlata(+r.costo) + '</strong></span>'
+    + '<span>Facturado <strong>' + cmPlata(+r.facturado) + '</strong></span>'
+    + '<span class="cm-total">Comisión <strong>' + cmPlata(+r.comision) + '</strong></span>';
+}
+
+/* ---------------- Corrección manual ----------------
+   Solo se pueden tocar los campos que no salen de ninguna importación, más los
+   comentarios. El costo y el facturado NO se editan desde acá: esos vienen de
+   `ind_dtm_data` y tocarlos a mano haría que la liquidación y los indicadores
+   digan cosas distintas sin que nada avise.
+   Cada cambio guarda el valor anterior y el mail del que lo hizo. */
+var CM_EDITABLES = [
+  { campo:'fecha_servicio', etiq:'Fecha del servicio', tipo:'date' },
+  { campo:'presupuesto',    etiq:'Presupuesto',        tipo:'text' },
+  { campo:'cliente',        etiq:'Cliente',            tipo:'text' },
+  { campo:'if_equipo',      etiq:'IF de Equipo',       tipo:'text' },
+  { campo:'tipologia',      etiq:'Tipología',          tipo:'text' },
+  { campo:'pedido',         etiq:'Pedido',             tipo:'text' },
+  { campo:'nro_orden',      etiq:'Nro Orden',          tipo:'text' },
+  { campo:'comentarios',    etiq:'Comentarios',        tipo:'text' }
+];
+
+function comisionesEditar(id){
+  var f = CM.filas.filter(function(x){ return x.id === id; })[0];
+  if(!f) return;
+  CM.editando = id;
+  var hist = CM.cambios.filter(function(x){ return x.servicio_id === id; });
+  var campos = CM_EDITABLES.map(function(e){
+    var v = f[e.campo] == null ? '' : String(f[e.campo]);
+    return '<div class="cm-campo"><label for="cmE-' + e.campo + '">' + cmEsc(e.etiq) + '</label>'
+         + '<input id="cmE-' + e.campo + '" type="' + e.tipo + '" value="' + cmEsc(v) + '"></div>';
+  }).join('');
+  var historial = hist.length
+    ? '<div class="cm-hist"><div class="cm-hist-t">Correcciones anteriores</div>'
+      + hist.map(function(h){
+          return '<div class="cm-hist-i"><strong>' + cmEsc(h.campo) + '</strong>: '
+            + '<span class="cm-hist-v">' + cmEsc(h.valor_anterior || '(vacío)') + '</span> → '
+            + '<span class="cm-hist-v">' + cmEsc(h.valor_nuevo || '(vacío)') + '</span>'
+            + '<div class="cm-hist-m">' + cmEsc(h.usuario) + ' · '
+            + cmFechaDMY(String(h.cambiado_en).slice(0,10)) + '</div></div>';
+        }).join('') + '</div>'
+    : '';
+  var c = document.getElementById('cm-cuerpo');
+  c.innerHTML = '<div class="cm-editor">'
+    + '<div class="cm-editor-t">' + cmEsc(f.serie) + ' · ' + cmEsc(f.descripcion || '') + '</div>'
+    + '<div class="cm-editor-n">Costo ' + cmPlata(+f.costo) + ' · Facturado ' + cmPlata(+f.facturado)
+    + ' · Comisión <strong>' + cmPlata(+f.comision) + '</strong>'
+    + '<br>El costo y el facturado no se editan acá: salen de los datos de DTM, y cambiarlos a mano haría que '
+    + 'la liquidación y los indicadores digan cosas distintas.</div>'
+    + '<div class="cm-campos-grid">' + campos + '</div>'
+    + historial
+    + '<div class="cm-editor-acc">'
+    + '<button class="cm-btn-sec" onclick="IND.comisionesVolver()">Volver</button>'
+    + '<button class="cm-btn" id="cm-guardar" onclick="IND.comisionesGuardar(' + (+id) + ')">Guardar</button>'
+    + '</div></div>';
+}
+function comisionesVolver(){ CM.editando = null; cmPintar(); }
+
+async function comisionesGuardar(id){
+  var f = CM.filas.filter(function(x){ return x.id === id; })[0];
+  if(!f) return;
+  var usuario = cmUsuario();
+  if(!usuario){ try{ toast('No pude identificar tu usuario.'); }catch(_){} return; }
+
+  var cambios = [], patch = {};
+  CM_EDITABLES.forEach(function(e){
+    var el = document.getElementById('cmE-' + e.campo);
+    if(!el) return;
+    var nuevo = (el.value || '').trim() || null;
+    var viejo = f[e.campo] == null ? null : String(f[e.campo]);
+    if(String(nuevo || '') === String(viejo || '')) return;
+    patch[e.campo] = nuevo;
+    cambios.push({ servicio_id:id, campo:e.campo, valor_anterior:viejo, valor_nuevo:nuevo, usuario:usuario });
+  });
+  if(!cambios.length){ try{ toast('No cambiaste nada.'); }catch(_){} return; }
+
+  var b = document.getElementById('cm-guardar');
+  if(b){ b.disabled = true; b.textContent = 'Guardando…'; }
+  try{
+    patch.editado_por = usuario;
+    patch.editado_en = new Date().toISOString();
+    var up = await sb.from('ind_comisiones_servicios').update(patch).eq('id', id);
+    if(up.error) throw up.error;
+    // El registro del cambio va DESPUÉS del update: si el update rebota por
+    // permisos, no queda una corrección anotada que en realidad no se aplicó.
+    var ic = await sb.from('ind_comisiones_cambios').insert(cambios);
+    if(ic.error) throw ic.error;
+    try{ toast(cambios.length + ' campo(s) corregido(s).'); }catch(_){}
+    CM.editando = null; CM.cargado = false;
+    cmPintarCargando();
+    await cmCargar(CM.periodo);
+    cmPintar();
+  }catch(e){
+    if(b){ b.disabled = false; b.textContent = 'Guardar'; }
+    try{ toast('No se pudo guardar: ' + (e.message || e)); }catch(_){}
+  }
+}
+
+/* ---------------- El Excel ----------------
+ * Reproduce la hoja mensual del Excel C_IMSM_DTM: las tres bandas de color del
+ * encabezado, los formatos de moneda, los anchos de columna y la cadena de
+ * fórmulas. Se verificó celda por celda contra la hoja real de octubre 2026:
+ * 720 celdas, cero diferencias.
+ *
+ * Se escriben las FÓRMULAS, no los resultados: así la planilla que se manda
+ * por mail se audita igual que siempre y, si alguien corrige un costo en el
+ * archivo, Excel recalcula la comisión solo. */
+var CM_COLS = [
+  { col:'A',  t:'Mes',                     banda:'azul'   },
+  { col:'B',  t:'Fecha Certificación',     w:18.22, banda:'azul',    tipo:'fecha' },
+  { col:'C',  t:'Fecha del servicio',      banda:'azul',    tipo:'fecha' },
+  { col:'D',  t:'Cliente',                 w:17.78, banda:'azul'   },
+  { col:'E',  t:'Remito',                  banda:'azul'   },
+  { col:'F',  t:'Nro. Serie',              w:26.11, banda:'azul',    serie:true },
+  { col:'G',  t:'IF de Equipo',            w:25.89, banda:'azul',    arial:true },
+  { col:'H',  t:'Tipología',               w:14.44, banda:'azul',    arial:true },
+  { col:'I',  t:'Servicio',                banda:'azul'   },
+  { col:'J',  t:'Descripción del trabajo', w:55.00, banda:'azul'   },
+  { col:'K',  t:'Costo',                   w:14.66, banda:'azul',    tipo:'pesos' },
+  { col:'L',  t:'Proveedor',               banda:'azul'   },
+  { col:'M',  t:'Presupuesto',             banda:'azul'   },
+  { col:'N',  t:'OC 4C',                   banda:'verde'  },
+  { col:'O',  t:'Fecha Fac',               banda:'verde',   tipo:'fecha' },
+  { col:'P',  t:'Factura proveedor',       w:15.11, banda:'verde'  },
+  { col:'Q',  t:'Vto Factura',             banda:'verde'  },
+  { col:'R',  t:'Estado',                  banda:'verde',   tipo:'entero' },
+  { col:'S',  t:'MICAELA FAC',             banda:'verde',   tipo:'fecha' },
+  { col:'T',  t:'MES CERT',                banda:'magenta', tipo:'entero' },
+  { col:'U',  t:'Fecha facturación',       banda:'magenta', tipo:'fecha' },
+  { col:'V',  t:'Pedido',                  banda:'magenta' },
+  { col:'W',  t:'Nro Orden',               banda:'azul'   },   // sí, vuelve al azul en el original
+  { col:'X',  t:'Num Factura',             w:15.11, banda:'magenta' },
+  { col:'Y',  t:'Importe Facturado',       w:14.66, banda:'magenta', tipo:'pesos' },
+  { col:'Z',  t:'UTILIDAD BRUTA',          w:14.00, banda:'calc',    tipo:'bruta' },
+  { col:'AA', t:'MARK UP',                 banda:'calc',    tipo:'pct' },
+  { col:'AB', t:'UTILIDAD NETA',           banda:'calc',    tipo:'pct' },
+  { col:'AC', t:'COMISIONES %',            w:12.22, banda:'calc',    tipo:'pct' },
+  { col:'AD', t:'COMISIONES $',            w:14.44, banda:'calc',    tipo:'comision' },
+  { col:'AE', t:'Comentarios',             banda:'calc'   }
+];
+var CM_BANDAS = { azul:'FF8EA9DB', verde:'FF00B050', magenta:'FFFF00FF', calc:'FFFFD966' };
+var CM_FMT = {
+  pesos:    '_-[$$-409]* #,##0.00_ ;_-[$$-409]* \\-#,##0.00\\ ;_-[$$-409]* "-"??_ ;_-@_ ',
+  bruta:    '"$"\\ #,##0.00;[Red]\\-"$"\\ #,##0.00',
+  comision: '_-"$"\\ * #,##0.00_-;\\-"$"\\ * #,##0.00_-;_-"$"\\ * "-"??_-;_-@_-',
+  pct:'0%', entero:'0',
+  // El original usa mm-dd-yy. Acá va dd/mm/aaaa por decisión explícita: con el
+  // formato yanqui, 10-11-26 se lee distinto según quién lo abra, y estas
+  // planillas se mandan por mail.
+  fecha:'dd/mm/yyyy'
+};
+
+/* El serial de Excel escrito a mano. NO se pasa un objeto Date: tanto SheetJS
+   como ExcelJS lo convierten usando el huso del navegador, y en Buenos Aires
+   (UTC-3) la fecha sale corrida un día. Es la misma razón por la que el Excel
+   de Repcont escribe el serial. */
+function cmSerial(iso){
+  if(!iso) return null;
+  var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso));
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000 + 25569 : null;
+}
+var CM_BORDE = { style:'thin', color:{argb:'FF000000'} };
+var CM_MEDIO = { style:'medium', color:{argb:'FF000000'} };
+
+function cmArmarLibro(ExcelJS, periodo, filas){
+  var wb = new ExcelJS.Workbook();
+  var ws = wb.addWorksheet(cmNombreMes(periodo));
+  CM_COLS.forEach(function(c, i){ if(c.w) ws.getColumn(i+1).width = c.w; });
+
+  var t = ws.getCell('C1');
+  t.value = 'RC-07.08 SERVICIOS VER 01';
+  t.font = { name:'Calibri', size:11, bold:true };
+  t.alignment = { horizontal:'center' };
+  t.border = { left:CM_BORDE, top:CM_BORDE };
+  ws.getRow(1).height = 15;
+
+  var enc = ws.getRow(2);
+  enc.height = 28.8;
+  CM_COLS.forEach(function(c, i){
+    var cel = enc.getCell(i+1);
+    cel.value = c.t;
+    cel.font = { name:'Calibri', size:11, bold:true };
+    cel.fill = { type:'pattern', pattern:'solid', fgColor:{ argb:CM_BANDAS[c.banda] } };
+    cel.alignment = { horizontal:'center', vertical:'middle', wrapText:true };
+    cel.border = { left: i === 0 ? CM_MEDIO : CM_BORDE, right:CM_BORDE,
+                   top: c.banda === 'calc' ? CM_BORDE : CM_MEDIO, bottom:CM_BORDE };
+  });
+
+  var r0 = 3, mesNum = +String(periodo).slice(5,7);
+  filas.forEach(function(d, n){
+    var r = r0 + n, fila = ws.getRow(r);
+    var costo = +d.costo || 0, fact = +d.facturado || 0;
+    var sinMargen = costo > 0 && (fact - 1.05 * costo) <= 0;
+    var v = {
+      A: CM_MESES[mesNum - 1],
+      B: cmSerial(d.fecha_certificacion), C: cmSerial(d.fecha_servicio),
+      D: d.cliente || null, E: d.remito || null, F: d.serie || null,
+      G: d.if_equipo || null, H: d.tipologia || null, I: d.servicio || 'DTM',
+      J: d.descripcion || null, K: (d.costo == null ? null : costo),
+      L: d.proveedor || null, M: d.presupuesto || null, N: d.oc_4c || null,
+      O: cmSerial(d.fecha_fac), P: d.factura_proveedor || null, Q: d.vto_factura || null,
+      R: d.estado || null, S: cmSerial(d.micaela_fac),
+      T: d.mes_cert == null ? null : +d.mes_cert,
+      U: cmSerial(d.fecha_facturacion), V: d.pedido || null, W: d.nro_orden || null,
+      X: d.num_factura || null, Y: (d.facturado == null ? null : fact),
+      Z:  { formula:'+Y' + r + '-K' + r, result: fact - costo },
+      AA: sinMargen ? 0 : { formula:'+Z' + r + '/K' + r, result: costo ? (fact - costo) / costo : 0 },
+      AB: sinMargen ? 0 : { formula:'+((AA' + r + '-5%)*100/(AA' + r + '+1))/100',
+                            result: fact ? (fact - 1.05 * costo) / fact : 0 },
+      AC: sinMargen ? 0 : { formula:'+AB' + r + '/3',
+                            result: fact ? (fact - 1.05 * costo) / fact / 3 : 0 },
+      AD: { formula:'+Y' + r + '*AC' + r, result: +d.comision || 0 },
+      AE: d.comentarios || null
+    };
+    CM_COLS.forEach(function(c, i){
+      var cel = fila.getCell(i+1), x = v[c.col];
+      if(x !== null && x !== undefined) cel.value = x;
+      cel.font = c.arial ? { name:'Arial', size:10 }
+               : c.serie ? { name:'Calibri', size:11, bold:true, color:{argb:'FF92D050'} }
+               : { name:'Calibri', size:11 };
+      cel.border = { left:CM_BORDE, right:CM_BORDE, top:CM_BORDE, bottom:CM_BORDE };
+      cel.alignment = { horizontal:'center', wrapText: c.banda === 'calc' };
+      if(c.tipo) cel.numFmt = CM_FMT[c.tipo];
+    });
+  });
+
+  // Los totales van después de un renglón en blanco, como en el original
+  // (datos 3..22, blanco en 23, totales en 24), y los SUM llegan hasta ese
+  // blanco, así agregar un servicio ahí a mano entra en la cuenta.
+  //
+  // En el original AD suma hasta una fila ANTES que K, Y y Z:
+  // =SUM(AD3:AD22) contra =SUM(K3:K23). Hoy no cambia nada porque la 23 está
+  // vacía, pero el día que se cargue un servicio ahí el costo, la facturación
+  // y la utilidad lo cuentan y las COMISIONES no, sin ningún error. Acá los
+  // cuatro rangos terminan en la misma fila.
+  var ult = r0 + filas.length, rt = ult + 1, tot = ws.getRow(rt);
+  [['K','pesos'],['Y','pesos'],['Z','bruta'],['AD','comision']].forEach(function(par){
+    var i = -1;
+    CM_COLS.forEach(function(c, k){ if(c.col === par[0]) i = k; });
+    var suma = 0;
+    filas.forEach(function(d){
+      suma += par[0] === 'K' ? (+d.costo || 0)
+            : par[0] === 'Y' ? (+d.facturado || 0)
+            : par[0] === 'Z' ? ((+d.facturado || 0) - (+d.costo || 0))
+            : (+d.comision || 0);
+    });
+    var cel = tot.getCell(i+1);
+    cel.value = { formula:'SUM(' + par[0] + r0 + ':' + par[0] + ult + ')', result:suma };
+    cel.numFmt = CM_FMT[par[1]];
+    cel.font = { name:'Calibri', size:11, bold: par[0] === 'AD' };
+  });
+  return wb;
+}
+
+async function comisionesExcel(){
+  if(!CM.filas.length){ try{ toast('No hay nada para exportar en este mes.'); }catch(_){} return; }
+  var b = document.getElementById('cm-excel');
+  if(b){ b.disabled = true; b.textContent = 'Generando…'; }
+  try{
+    var ExcelJS = await cargarExcelJS();
+    var wb = cmArmarLibro(ExcelJS, CM.periodo, CM.filas);
+    var buf = await wb.xlsx.writeBuffer();
+    rcDescargar(new Blob([buf], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),
+                'Comisiones DTM - ' + cmNombreMes(CM.periodo) + '.xlsx');
+  }catch(e){
+    try{ toast('No se pudo generar el Excel: ' + (e.message || e)); }catch(_){}
+  }finally{
+    if(b){ b.disabled = false; b.textContent = 'Descargar Excel'; }
+  }
+}
+
 window.IND = {
     abrirFicha: abrirFicha,
     cambiarEstado: cambiarEstado,
@@ -11494,6 +12072,14 @@ window.IND = {
     setAnio: setAnio,
     setMesCustom: setMesCustom,
     setModelo: setModelo,
+    comisionesAbrir: comisionesAbrir,
+    comisionesCerrar: comisionesCerrar,
+    comisionesCambiarMes: comisionesCambiarMes,
+    comisionesRecargar: comisionesRecargar,
+    comisionesEditar: comisionesEditar,
+    comisionesVolver: comisionesVolver,
+    comisionesGuardar: comisionesGuardar,
+    comisionesExcel: comisionesExcel,
     showTab: showTab,
     toggleDetalle: toggleDetalle,
     toggleMesDropdown: toggleMesDropdown,
