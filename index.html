@@ -651,10 +651,16 @@ textarea.inp{resize:vertical;min-height:60px;}
 
 /* Liquidación Repcont — el Excel mensual del técnico de reefers */
 #view-indicadores #rc-grupo{display:none;align-items:center;gap:6px}
-#view-indicadores #rc-btn{display:flex;align-items:center;gap:6px;padding:7px 13px;border-radius:8px;
+/* El botón de comisiones comparte la regla con el de Repcont a propósito: los
+   dos son botones de herramienta de la misma barra, y si algún día se restila
+   uno tienen que restilarse los dos. `font-family:inherit` hace falta porque
+   sin eso el navegador le mete su fuente por defecto a un <button>. */
+#view-indicadores #rc-btn,
+#view-indicadores #cm-btn{display:flex;align-items:center;gap:6px;padding:7px 13px;border-radius:8px;
   border:1px solid var(--gray-200);background:#fff;color:var(--gray-600);font-size:11px;font-weight:500;
-  cursor:pointer;position:relative;white-space:nowrap}
-#view-indicadores #rc-btn:hover{border-color:var(--green);color:var(--green)}
+  cursor:pointer;position:relative;white-space:nowrap;font-family:inherit;line-height:1}
+#view-indicadores #rc-btn:hover,
+#view-indicadores #cm-btn:hover{border-color:var(--green);color:var(--green)}
 #view-indicadores #rc-aviso{position:absolute;top:-3px;right:-3px;width:8px;height:8px;border-radius:50%;
   background:#d9534f;border:1.5px solid #fff}
 #view-indicadores #rc-modal{position:fixed;inset:0;background:rgba(0,0,0,.42);z-index:10000;
@@ -8570,7 +8576,7 @@ const sb = sbClient;
 // Sube de a uno en cada publicación, igual que el caché del service worker.
 // Se muestra abajo de todo en Datos para poder confirmar qué versión se está
 // viendo sin tener que adivinar si el navegador quedó con una copia vieja.
-const APP_VER=37;
+const APP_VER=38;
 
 const DTM_SEED=[
   {mes:'2026-01',serie:'FSCU 402701-4',modelo:'NQ MODULOS',tipo:'DTM',desc:'Reparación cerradura e instalación termotanque',costo:764099.0,fact:648000.0},
