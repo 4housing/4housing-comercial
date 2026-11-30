@@ -473,6 +473,87 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
     (`index.html:1842`, sumar `'ctrl_dtm'` al early-return, mismo patrón que
     `'indicadores'`) y `SECCIONES_REPORTE_COM` (`index.html:1833`). El resto son
     1.045 líneas agregadas, 0 borradas.
+- **Liquidación de comisiones de DTM** (Indicadores → DTM, botón al final de la
+  barra de filtros): reemplaza la planilla `C_IMSM_DTM`, que se llevaba a mano
+  desde 2022. Calcula la comisión de cada servicio, deja corregir a mano lo que
+  no sale de ninguna importación, baja el Excel con el formato idéntico (para
+  seguir mandándolo por mail) e **importa el mes** desde los datos que ya se
+  cargan más las facturas en PDF.
+  - **La fórmula se colapsa a `(facturado − 1,05 × costo) / 3`**, verificado
+    exacto contra los 499 servicios del histórico. El 1,05 (recargo) y el 3
+    (divisor) viven en `ind_comisiones_config`, por si cambian.
+  - **Piso en cero cuando no hay margen.** Son 33 casos en el histórico; sin el
+    piso, la comisión negativa se restaría y daría 1.169.866 pesos menos. La
+    planilla lo forzaba a cero a mano: acá sale así de la vista.
+  - **La ven tres personas y nadie más** (Ignacio, Pablo Spinetto, Micaela).
+    Lo decide la tabla **`ind_comisiones_editores`**, mismo patrón que
+    `ind_editores` y `ind_dtmlog_editores`: RLS activo, cero políticas, grants
+    revocados, y `ind_comisiones_puede()` la lee por ser `security definer`. El
+    botón pregunta por **ese mismo RPC**, así que botón y base no discrepan; si
+    el RPC falla, el botón no se dibuja (falla cerrado). La barrera de verdad
+    es el RLS: esconder el botón no esconde los datos.
+  - **La importación se cuelga del Excel que ya se sube.** El esqueleto del mes
+    sale de `ind_dtm_data` (serie, descripción, servicio, costo, facturado), que
+    se carga desde Indicadores → Datos con la hoja `FACT_DTM_MTO`. No hay un
+    archivo nuevo en el circuito. El IF, la tipología y el cliente salen de
+    `ind_stock_items` cruzando por serie normalizada.
+  - **NO se usa Control DTM como fuente, aunque tenga los mismos comprobantes.**
+    Sus importes por contenedor son los de Tango, que reparte las facturas
+    multi-contenedor en partes IGUALES. Medido contra octubre 2026: cruzando por
+    serie + importe pegan **14 de 20** servicios y el proveedor **0 de 20** (ahí
+    además pesa la imputación cruzada de OC que el propio Control DTM detecta).
+    Un cruce que falla en un cuarto de los casos no sirve para liquidar plata.
+  - **Cada factura se asigna por GRUPO DE DESCRIPCIÓN, no por serie.** En
+    octubre `GSTU 718552-9` aparece en la 7807 y en la 7808: por serie sola es
+    indecidible. Lo que define una factura es el conjunto de contenedores que
+    comparten descripción del trabajo (la 7807 cubre los cuatro de "Logistica
+    enrega Rincon de Aranda", la 7808 los tres de "Conexionado"). Se le asigna
+    el PDF que nombra a **todas** las series del grupo; si más de uno las nombra
+    —el de la 7807 también nombra a las tres del conexionado— gana el que cubre
+    exactamente esas y no más. Si ni así queda uno solo, **no se adivina**: el
+    campo queda vacío, la pantalla dice cuántos y se completan desde «Corregir».
+  - **Hay DOS normalizaciones de serie y no son intercambiables.** `cmClave()`
+    compara dos series ENTERAS entre sí (DTM contra stock) borrando espacios y
+    ceros a la izquierda. Para buscar adentro del texto de un PDF eso no sirve:
+    sin espacios todo queda pegado a la palabra de al lado y cualquier guarda de
+    borde rechaza hasta los aciertos (`...ARANDAGSTU718552-9/...`). Por eso
+    `cmRegexSerie()` arma el patrón **desde la serie misma** —corridas de
+    letras, dígitos y signos, con espaciado libre y ceros opcionales— y lo
+    corre sobre el texto con los espacios intactos. Así `IF 4252-04` encuentra
+    al `IF 04252-4` de Tango y no da positivo dentro de `IF 4252-41`.
+  - **Las fechas del PDF no pasan por `Date`.** La factura trae "13 10 26" y se
+    arma el ISO a mano. Es el mismo pozo de huso ya documentado: con un `Date`
+    de por medio, en Buenos Aires la fecha se corre un día. Las pruebas fuerzan
+    `timezoneId: 'America/Argentina/Buenos_Aires'` — en UTC el bug no se ve.
+  - **La OC del cliente se recorta solo por el sufijo `-MIGO…`.** TSB manda
+    `4500320467-MIGO5000437405` (el MIGO es el remito de SAP) pero ADA manda
+    `ADARC-0000000152`, donde el guión es parte del número: cortar por el guión
+    rompería ADA. Se guarda además `nro_orden_crudo` con lo que decía el PDF.
+  - **El bloque define su propio `cmEsc()` y eso no es cosmético:** corre adentro
+    del IIFE de Indicadores, donde `esc()` escapa solo comillas dobles. La
+    descripción y el nombre de cliente vienen del Excel de Tango, así que usar
+    `esc()` ahí sería XSS almacenado. Mismo motivo que `rcEsc()` en Repcont.
+  - **No se duplica lo ya cargado**: la clave natural de
+    `ind_comisiones_servicios` es un índice por EXPRESIÓN (`coalesce`), y
+    PostgREST solo sabe hacer `on_conflict` con nombres de columna reales. Por
+    eso se leen las filas del mes, se comparan en el navegador y se insertan
+    nada más que las que faltan. `fecha_certificacion`, `mes_cert` y
+    `serie_norm` los pone el trigger, no el cliente.
+  - **Quedan dos campos de carga manual**: `fecha_servicio` (no está en ninguna
+    fuente) y `presupuesto` (el Excel de presupuestos son imágenes pegadas, no
+    datos). El proveedor también, mientras el export de compras siga trayendo el
+    26,7 % del costo. Toda corrección queda firmada con el mail del JWT en
+    `ind_comisiones_cambios`, con el valor anterior.
+  - **Octubre 2026 se cargó por SQL como mes semilla** (20 servicios,
+    $ 3.089.353,59, que es la celda AD24 de esa hoja). De noviembre en adelante
+    entra por el botón.
+  - **Lo único que se tocó de lo existente**: `showTab()` (una llamada a
+    `cmToggle()` adentro de un `try/catch`), el selector CSS de `#rc-btn` y el
+    array `CM_EDITABLES`. El resto es todo agregado.
+  - **Validación**: 74 pruebas con Playwright sobre la importación (incluida la
+    factura real de Tango de octubre, no solo las fabricadas), 36 de la vista y
+    el Excel, más 69 de Control DTM y 29 de regresión. Todo en
+    `scratchpad/comisiones/` (fuera del repo).
 - **Duplicar cotización**: copia una OE en una oferta nueva (número propio,
   versión 01). Distinto de "Nueva versión". No hereda fecha de envío, carpeta
   de SharePoint ni la oportunidad de origen (copiar `fromOppId` le robaría la
@@ -529,6 +610,20 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
   revés. Los mismos dos importes, intercambiados entre los mismos dos
   contenedores.
 
+- **XSS almacenado en la pestaña DTM y en la lista de Stock de Indicadores**
+  (encontrado el 30/11/2026, es anterior a las features de este año y no lo
+  introdujo ninguna de ellas). `renderDTM()` (`index.html:8905`) escribe
+  `${r.serie}` y `${r.desc}` dentro de `innerHTML` **sin escapar nada** — ni
+  siquiera el `esc()` débil del IIFE — y `renderStockLista()`
+  (`index.html:9834-9839`) hace lo mismo con `serie`, `if_codigo`, `tipologia`,
+  `ubicacion` y `cliente`. Esos valores vienen del Excel de Tango, así que
+  cualquiera que pueda meter una fila en ese archivo ejecuta JavaScript en el
+  navegador de todo el que abra Indicadores. Comprobado en el navegador: una
+  descripción con `<img src=x onerror=…>` dispara sola al entrar a la vista.
+  El arreglo es envolver esos valores en el `esc()` **bueno** del CRM (el que
+  escapa `& < > "`), que está fuera del IIFE: adentro hay que pasarle una
+  función propia, como hacen `rcEsc()` y `cmEsc()`. Es código compartido, así
+  que va como PR propio y chico, no colgado de otra feature.
 - `COD_GVA23` de Victoria López Aybar en Tango: falta dar de alta como vendedora.
 - Config `lista_precios_dolar_billete`: falta completar el número de lista de Tango.
 - **Diferencias entre el Excel del técnico de reefers y la base** (salieron de

@@ -758,6 +758,9 @@ textarea.inp{resize:vertical;min-height:60px;}
 #view-indicadores .cm-editor-n{font-size:11.5px;color:var(--gray-500);margin:4px 0 14px;line-height:1.5}
 #view-indicadores .cm-campos-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
 #view-indicadores .cm-editor-acc{display:flex;gap:8px;justify-content:flex-end;margin:18px 0 6px}
+#view-indicadores .cm-imp-paso{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-top:2px}
+#view-indicadores .cm-imp-paso .cm-campo{min-width:0}
+#view-indicadores .cm-imp-paso input[type=file]{font-size:11.5px;max-width:100%}
 #view-indicadores .cm-hist{margin-top:18px;border-top:1px solid var(--gray-200);padding-top:12px}
 #view-indicadores .cm-hist-t{font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:var(--gray-500);margin-bottom:8px}
 #view-indicadores .cm-hist-i{font-size:11.5px;padding:5px 0 5px 10px;border-left:2px solid var(--gray-200);margin-bottom:6px}
@@ -1228,6 +1231,8 @@ textarea.inp{resize:vertical;min-height:60px;}
           <select id="cm-mes" onchange="IND.comisionesCambiarMes()"></select>
         </div>
         <div style="flex:1"></div>
+        <button class="cm-btn-sec" onclick="IND.comisionesImportar()"
+          title="Traer los servicios de un mes desde los datos de DTM y las facturas en PDF">Importar mes</button>
         <button class="cm-btn-sec" onclick="IND.comisionesRecargar()">Actualizar</button>
         <button class="cm-btn" id="cm-excel" onclick="IND.comisionesExcel()">Descargar Excel</button>
       </div>
@@ -8576,7 +8581,7 @@ const sb = sbClient;
 // Sube de a uno en cada publicación, igual que el caché del service worker.
 // Se muestra abajo de todo en Datos para poder confirmar qué versión se está
 // viendo sin tener que adivinar si el navegador quedó con una copia vieja.
-const APP_VER=38;
+const APP_VER=39;
 
 const DTM_SEED=[
   {mes:'2026-01',serie:'FSCU 402701-4',modelo:'NQ MODULOS',tipo:'DTM',desc:'Reparación cerradura e instalación termotanque',costo:764099.0,fact:648000.0},
@@ -11790,14 +11795,17 @@ function cmPintarPie(){
    digan cosas distintas sin que nada avise.
    Cada cambio guarda el valor anterior y el mail del que lo hizo. */
 var CM_EDITABLES = [
-  { campo:'fecha_servicio', etiq:'Fecha del servicio', tipo:'date' },
-  { campo:'presupuesto',    etiq:'Presupuesto',        tipo:'text' },
-  { campo:'cliente',        etiq:'Cliente',            tipo:'text' },
-  { campo:'if_equipo',      etiq:'IF de Equipo',       tipo:'text' },
-  { campo:'tipologia',      etiq:'Tipología',          tipo:'text' },
-  { campo:'pedido',         etiq:'Pedido',             tipo:'text' },
-  { campo:'nro_orden',      etiq:'Nro Orden',          tipo:'text' },
-  { campo:'comentarios',    etiq:'Comentarios',        tipo:'text' }
+  { campo:'fecha_servicio',    etiq:'Fecha del servicio', tipo:'date' },
+  { campo:'presupuesto',       etiq:'Presupuesto',        tipo:'text' },
+  { campo:'cliente',           etiq:'Cliente',            tipo:'text' },
+  { campo:'proveedor',         etiq:'Proveedor',          tipo:'text' },
+  { campo:'if_equipo',         etiq:'IF de Equipo',       tipo:'text' },
+  { campo:'tipologia',         etiq:'Tipología',          tipo:'text' },
+  { campo:'pedido',            etiq:'Pedido',             tipo:'text' },
+  { campo:'nro_orden',         etiq:'Nro Orden',          tipo:'text' },
+  { campo:'num_factura',       etiq:'Nro de factura',     tipo:'text' },
+  { campo:'fecha_facturacion', etiq:'Fecha de factura',   tipo:'date' },
+  { campo:'comentarios',       etiq:'Comentarios',        tipo:'text' }
 ];
 
 function comisionesEditar(id){
@@ -11873,6 +11881,445 @@ async function comisionesGuardar(id){
   }catch(e){
     if(b){ b.disabled = false; b.textContent = 'Guardar'; }
     try{ toast('No se pudo guardar: ' + (e.message || e)); }catch(_){}
+  }
+}
+
+/* ---------------- Importar un mes ----------------
+ * El esqueleto del mes sale de `ind_dtm_data`, que es la tabla que ya se carga
+ * desde Indicadores → Datos con la hoja FACT_DTM_MTO del Excel de Tango. De
+ * ahí vienen los dos números que mandan —costo y facturado— más la serie, el
+ * servicio y la descripción del trabajo. O sea: la importación de comisiones
+ * no agrega un archivo nuevo al circuito, se cuelga del que ya se sube.
+ *
+ * El resto lo completan las facturas en PDF, que traen en un solo archivo el
+ * número de factura, la fecha, el pedido y la orden de compra del cliente.
+ *
+ * POR QUÉ NO SE USA CONTROL DTM PARA ESTO, teniendo los mismos comprobantes:
+ * sus importes por contenedor son los de Tango, que reparte las facturas
+ * multi-contenedor en partes IGUALES. Cruzando por serie + importe contra
+ * octubre 2026 pegan 14 de 20 servicios y el proveedor 0 de 20 (ahí además
+ * pesa la imputación cruzada de OC que el propio Control DTM detecta). Un
+ * cruce que falla en un cuarto de los casos no sirve para liquidar plata.
+ *
+ * CÓMO SE ASIGNA CADA FACTURA. No por serie sola: en octubre `GSTU 718552-9`
+ * aparece en la 7807 y en la 7808. Lo que define una factura es el GRUPO de
+ * contenedores que comparten descripción del trabajo: la 7807 cubre los cuatro
+ * de "Logistica enrega Rincon de Aranda" y la 7808 los tres de "Conexionado".
+ * Entonces se agrupa por descripción y se le asigna el PDF que nombra a TODAS
+ * las series del grupo. Si más de un PDF las nombra —el de la 7807 también
+ * nombra a las tres del conexionado— gana el que cubre exactamente esas y no
+ * más. Si ni así queda una sola, NO SE ADIVINA: el campo queda vacío, la
+ * pantalla dice cuántos quedaron así y se completan desde «Corregir». Un
+ * número de factura equivocado en una liquidación de comisiones es peor que un
+ * casillero en blanco.
+ * ------------------------------------------------------------------------- */
+
+var CMI = { periodo:'', buscando:false, servicios:[], pdfs:[], yaCargados:0,
+            avisos:[], listo:false, leyendo:false };
+
+/* El mes siguiente al último ya cargado: es el que se quiere importar. */
+function cmProximoPeriodo(){
+  var ult = (CM.periodos && CM.periodos.length) ? CM.periodos[0] : null;
+  var d = new Date(), y = d.getFullYear(), m = d.getMonth() + 1;
+  if(ult && /^(\d{4})-(\d{2})$/.test(ult)){
+    y = +ult.slice(0,4); m = +ult.slice(5,7) + 1;
+    if(m > 12){ m = 1; y++; }
+  }
+  return y + '-' + String(m).padStart(2, '0');
+}
+
+/* Clave para comparar DOS series entre sí (la de DTM contra la del stock).
+   MISMA regla que `ind_dtmlog_norm_serie` en SQL y que el Control DTM en JS
+   —mayúsculas y cada corrida de dígitos sin ceros a la izquierda— más el
+   borrado de los espacios: así 'IF 4252-04' y 'IF 04252-4' dan lo mismo.
+   Sirve para comparar strings ENTEROS. Para buscar adentro del texto de un
+   PDF no sirve, y esa es la razón de cmRegexSerie(). */
+function cmClave(s){
+  if(s == null) return '';
+  return String(s).toUpperCase().replace(/\s+/g, '')
+         .replace(/\d+/g, function(d){ return d.replace(/^0+/, '') || '0'; });
+}
+
+/* Arma, a partir de la serie misma, el patrón con el que se la busca adentro
+   del texto de una factura. El patrón sale de los datos, no de un formato
+   anticipado: se parte la serie en corridas de letras, de dígitos y de signos,
+   se admite cualquier espaciado entre ellas y cualquier cantidad de ceros a la
+   izquierda en cada número. Así 'IF 4252-04' encuentra al 'IF 04252-4' que
+   escribe Tango, y 'GSTU 718552-9' al 'GSTU 718552-9' de la línea de detalle.
+   Los bordes exigen que no haya letra ni dígito pegados, que es lo que impide
+   que 'IF 4252-04' dé positivo dentro de 'IF 4252-41' (otro trailer).
+   NO se busca sobre el texto con los espacios borrados: ahí todo queda pegado
+   a la palabra de al lado y los bordes rechazarían hasta los aciertos. */
+function cmRegexSerie(serie){
+  var partes = String(serie == null ? '' : serie).toUpperCase().match(/[A-Z]+|\d+|[^A-Z\d\s]+/g);
+  if(!partes || !partes.length) return null;
+  var pat = partes.map(function(p){
+    if(/^\d+$/.test(p)) return '0*' + (p.replace(/^0+/, '') || '0');
+    return p.replace(/[.*+?^${}()|[\]\\\-]/g, '\\$&');
+  }).join('\\s*');
+  return new RegExp('(?:^|[^A-Z0-9])' + pat + '(?![A-Z0-9])');
+}
+
+function comisionesImportar(){
+  CMI = { periodo:cmProximoPeriodo(), buscando:false, servicios:[], pdfs:[],
+          yaCargados:0, avisos:[], listo:false, leyendo:false };
+  cmPintarImport();
+}
+function comisionesImportCancelar(){ cmPintar(); }
+
+function cmPintarImport(){
+  var c = document.getElementById('cm-cuerpo');
+  if(!c) return;
+  var nuevos = CMI.servicios.filter(function(s){ return !s._yaEsta; });
+
+  var h = '<div class="cm-editor">'
+    + '<div class="cm-editor-t">Importar un mes</div>'
+    + '<div class="cm-editor-n">Los servicios salen de los datos de DTM que ya cargás desde '
+    + '<strong>Indicadores → Datos</strong>, así que primero subí ahí el Excel del mes. '
+    + 'Las facturas en PDF son opcionales y completan el número de factura, la fecha, el pedido '
+    + 'y la orden de compra del cliente.</div>'
+    + '<div class="cm-imp-paso">'
+    +   '<div class="cm-campo"><label for="cm-imp-mes">Mes a importar</label>'
+    +   '<input id="cm-imp-mes" type="month" value="' + cmEsc(CMI.periodo) + '"></div>'
+    +   '<button class="cm-btn-sec" onclick="IND.comisionesImportBuscar()"' + (CMI.buscando ? ' disabled' : '') + '>'
+    +   (CMI.buscando ? 'Buscando…' : 'Buscar los servicios') + '</button>'
+    + '</div>';
+
+  if(CMI.listo && !CMI.servicios.length){
+    h += '<div class="cm-aviso cm-aviso-ambar">No encontré servicios de DTM en '
+       + cmEsc(cmNombreMes(CMI.periodo)) + '. Cargá primero el Excel de ese mes desde '
+       + '<strong>Indicadores → Datos</strong> y volvé a buscar.</div>';
+  }
+
+  if(CMI.listo && CMI.servicios.length){
+    h += '<div class="cm-aviso cm-aviso-gris">Encontré <strong>' + CMI.servicios.length + '</strong> servicio(s) '
+       + 'de DTM en ' + cmEsc(cmNombreMes(CMI.periodo)) + '.'
+       + (CMI.yaCargados ? ' <strong>' + CMI.yaCargados + '</strong> ya estaban en la liquidación y no se tocan.' : '')
+       + (nuevos.length ? ' Se van a agregar <strong>' + nuevos.length + '</strong>.' : ' No hay ninguno nuevo para agregar.')
+       + '</div>';
+
+    h += '<div class="cm-imp-paso" style="margin-top:12px"><div class="cm-campo" style="flex:1">'
+      +  '<label for="cm-imp-pdf">Facturas en PDF (opcional, se pueden elegir varias)</label>'
+      +  '<input id="cm-imp-pdf" type="file" accept="application/pdf,.pdf" multiple '
+      +  'onchange="IND.comisionesImportPdfs()"' + (CMI.leyendo ? ' disabled' : '') + '></div>'
+      +  (CMI.leyendo ? '<span class="cm-nota">Leyendo los PDF…</span>' : '') + '</div>';
+
+    if(CMI.pdfs.length){
+      var conFactura = CMI.servicios.filter(function(s){ return s.num_factura; }).length;
+      h += '<div class="cm-aviso cm-aviso-gris">Leí <strong>' + CMI.pdfs.length + '</strong> factura(s): '
+         + CMI.pdfs.map(function(f){ return cmEsc(f.num_factura); }).join(', ')
+         + '. Completé factura, fecha, pedido y orden en <strong>' + conFactura + '</strong> de '
+         + CMI.servicios.length + ' servicios.</div>';
+    }
+
+    if(CMI.avisos.length){
+      h += '<div class="cm-aviso cm-aviso-ambar"><strong>' + CMI.avisos.length + ' aviso(s):</strong>'
+         + '<ul style="margin:6px 0 0 16px;padding:0">'
+         + CMI.avisos.slice(0,12).map(function(a){ return '<li>' + cmEsc(a) + '</li>'; }).join('')
+         + (CMI.avisos.length > 12 ? '<li>…y ' + (CMI.avisos.length - 12) + ' más</li>' : '')
+         + '</ul></div>';
+    }
+
+    h += '<div style="overflow:auto;margin-top:12px;max-height:40vh"><table class="cm-tabla"><thead><tr>'
+      +  '<th>Contenedor</th><th>Descripción del trabajo</th><th class="cm-r">Costo</th>'
+      +  '<th class="cm-r">Facturado</th><th class="cm-r">Comisión</th><th>Factura</th>'
+      +  '<th>Pedido</th><th>Nro Orden</th><th></th></tr></thead><tbody>'
+      +  CMI.servicios.map(function(s){
+           var com = cmComisionDe(s.costo, s.facturado);
+           return '<tr' + (s._yaEsta ? ' style="opacity:.42"' : '') + '>'
+             + '<td class="cm-serie">' + cmEsc(s.serie) + '</td>'
+             + '<td>' + cmEsc(s.descripcion || '') + '</td>'
+             + '<td class="cm-r">' + cmPlata(s.costo) + '</td>'
+             + '<td class="cm-r">' + cmPlata(s.facturado) + '</td>'
+             + '<td class="cm-r cm-com">' + cmPlata(com) + '</td>'
+             + '<td class="cm-c">' + (s.num_factura ? cmEsc(s.num_factura) : '<span class="cm-falta">—</span>') + '</td>'
+             + '<td class="cm-c">' + (s.pedido ? cmEsc(s.pedido) : '<span class="cm-falta">—</span>') + '</td>'
+             + '<td class="cm-c">' + (s.nro_orden ? cmEsc(s.nro_orden) : '<span class="cm-falta">—</span>') + '</td>'
+             + '<td class="cm-c">' + (s._yaEsta ? '<span class="cm-falta">ya estaba</span>' : '') + '</td>'
+             + '</tr>';
+         }).join('')
+      +  '</tbody></table></div>';
+  }
+
+  h += '<div class="cm-editor-acc">'
+    + '<button class="cm-btn-sec" onclick="IND.comisionesImportCancelar()">Volver</button>'
+    + '<button class="cm-btn" id="cm-imp-ok" onclick="IND.comisionesImportConfirmar()"'
+    + (nuevos.length ? '' : ' disabled') + '>Importar'
+    + (nuevos.length ? ' ' + nuevos.length + ' servicio(s)' : '') + '</button></div></div>';
+  c.innerHTML = h;
+}
+
+/* La misma cuenta que `ind_comisiones_v_liquidacion`, para la vista previa.
+   El recargo y el divisor salen de la config, con el mismo default que el SQL:
+   la vista previa tiene que decir lo mismo que la base va a calcular. */
+function cmComisionDe(costo, facturado){
+  var c = +costo || 0, f = +facturado || 0;
+  if(!(c > 0)) return 0;
+  var rec = (CM.filas.length && CM.filas[0].recargo != null) ? +CM.filas[0].recargo : 0.05;
+  var div = (CM.filas.length && CM.filas[0].divisor != null) ? +CM.filas[0].divisor : 3;
+  var com = (f - (1 + rec) * c) / div;
+  return com > 0 ? com : 0;   // piso en cero: igual que la planilla
+}
+
+async function comisionesImportBuscar(){
+  var el = document.getElementById('cm-imp-mes');
+  var per = el ? el.value : '';
+  if(!/^\d{4}-\d{2}$/.test(per)){ try{ toast('Elegí un mes.'); }catch(_){} return; }
+  CMI.periodo = per; CMI.buscando = true; CMI.listo = false;
+  CMI.avisos = []; CMI.pdfs = []; CMI.servicios = [];
+  cmPintarImport();
+  try{
+    var rd = await sb.from('ind_dtm_data').select('*').eq('mes_anio', per);
+    if(rd.error) throw rd.error;
+    var dtm = rd.data || [];
+
+    // Lo que ya está cargado, para no duplicar. La clave natural de la tabla es
+    // un índice por EXPRESIÓN (coalesce), y PostgREST solo sabe hacer
+    // `on_conflict` con nombres de columna reales, así que la comparación se
+    // hace acá y se insertan nada más que los que faltan.
+    var rs = await sb.from('ind_comisiones_servicios')
+                     .select('serie,descripcion').eq('periodo', per).eq('activo', true);
+    if(rs.error) throw rs.error;
+    var ya = {};
+    (rs.data || []).forEach(function(x){ ya[(x.serie || '') + '|' + (x.descripcion || '')] = true; });
+
+    // IF, tipología y cliente salen del stock, cruzando por serie normalizada
+    // (el stock escribe 'IF 04252-4' donde DTM escribe 'IF 4252-04').
+    var stock = (typeof STOCK_ITEMS !== 'undefined' && STOCK_ITEMS && STOCK_ITEMS.length) ? STOCK_ITEMS : null;
+    if(!stock){
+      var ri = await sb.from('ind_stock_items').select('serie,if_codigo,tipologia,cliente');
+      stock = (ri && !ri.error && ri.data) ? ri.data : [];
+    }
+    var mapaStock = {};
+    stock.forEach(function(x){ if(x.serie) mapaStock[cmClave(x.serie)] = x; });
+
+    CMI.servicios = dtm.map(function(d){
+      var st = mapaStock[cmClave(d.serie)] || {};
+      var s = { serie:String(d.serie || '').trim(), descripcion:d.descripcion || null,
+                servicio:d.tipo_servicio || 'DTM',
+                costo:(d.costo == null ? null : +d.costo),
+                facturado:(d.facturacion_dtm == null ? null : +d.facturacion_dtm),
+                if_equipo:st.if_codigo || null, tipologia:st.tipologia || null,
+                cliente:st.cliente || null,
+                num_factura:null, fecha_facturacion:null, pedido:null,
+                nro_orden:null, nro_orden_crudo:null };
+      s._yaEsta = !!ya[s.serie + '|' + (s.descripcion || '')];
+      return s;
+    });
+    CMI.yaCargados = CMI.servicios.filter(function(s){ return s._yaEsta; }).length;
+
+    var sinIf = CMI.servicios.filter(function(s){ return !s._yaEsta && !s.if_equipo; });
+    if(sinIf.length){
+      CMI.avisos.push(sinIf.length + ' servicio(s) sin IF ni tipología: esas series no figuran en el '
+        + 'stock del CRM (' + sinIf.slice(0,4).map(function(s){ return s.serie; }).join(', ')
+        + (sinIf.length > 4 ? '…' : '') + ').');
+    }
+    var sinCosto = CMI.servicios.filter(function(s){ return !s._yaEsta && !(s.costo > 0); });
+    if(sinCosto.length){
+      CMI.avisos.push(sinCosto.length + ' servicio(s) sin costo: no van a generar comisión hasta que '
+        + 'el costo entre por el Excel de DTM.');
+    }
+    CMI.listo = true;
+  }catch(e){
+    CMI.avisos.push('No pude leer los datos de DTM: ' + ((e && e.message) || e));
+    CMI.listo = true; CMI.servicios = [];
+  }finally{
+    CMI.buscando = false; cmPintarImport();
+  }
+}
+
+/* pdf.js se carga diferido, igual que Chart.js y ExcelJS: solo lo paga quien
+   importa facturas, no todo el que abre Indicadores. */
+function cargarPdfJs(){
+  if(window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if(cargarPdfJs._p) return cargarPdfJs._p;
+  var base = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379';
+  return (cargarPdfJs._p = import(base + '/pdf.min.mjs').then(function(mod){
+    mod.GlobalWorkerOptions.workerSrc = base + '/pdf.worker.min.mjs';
+    window.pdfjsLib = mod;
+    return mod;
+  }));
+}
+
+/* Saca el texto de un PDF reconstruyendo los renglones por la coordenada Y.
+   pdf.js entrega fragmentos sueltos en el orden en que están en el archivo: sin
+   reconstruir los renglones, la etiqueta 'REF.:' puede quedar pegada al valor
+   de otra línea y el dato sale cambiado. */
+async function cmTextoPdf(mod, buf){
+  var doc = await mod.getDocument({ data:new Uint8Array(buf) }).promise;
+  var out = '';
+  for(var p = 1; p <= doc.numPages; p++){
+    var pg = await doc.getPage(p);
+    var tc = await pg.getTextContent();
+    var lineas = {};
+    tc.items.forEach(function(it){
+      if(!it.transform) return;
+      var y = Math.round(it.transform[5]);
+      (lineas[y] = lineas[y] || []).push([it.transform[4], it.str]);
+    });
+    Object.keys(lineas).sort(function(a, b){ return b - a; }).forEach(function(y){
+      out += lineas[y].sort(function(a, b){ return a[0] - b[0]; })
+                      .map(function(x){ return x[1]; }).join(' ').replace(/\s+/g, ' ').trim() + '\n';
+    });
+  }
+  return out;
+}
+
+/* Los campos de una factura. Cada uno se busca por su ETIQUETA, nunca por
+   posición: el PDF lo arma Tango y el orden de los bloques puede cambiar. */
+function cmLeerFactura(texto, archivo){
+  var f = { archivo:archivo, num_factura:null, fecha:null, pedido:null, nro_orden:null,
+            nro_orden_crudo:null, texto:String(texto || '').toUpperCase(), nSeries:0, tiene:{} };
+  var m = /\b(\d{5})-(\d{8})\b/.exec(texto);
+  if(m) f.num_factura = m[1] + '-' + m[2];
+  // La fecha viene como tres números sueltos en su propio renglón: "13 10 26".
+  m = /^\s*(\d{1,2})\s+(\d{1,2})\s+(\d{2})\s*$/m.exec(texto);
+  if(m) f.fecha = '20' + m[3] + '-' + String(+m[2]).padStart(2,'0') + '-' + String(+m[1]).padStart(2,'0');
+  // "REF.: 0000400000275" = talonario (5) + número (8) -> pedido 275.
+  m = /REF\.?\s*:?\s*(\d{13})\b/.exec(texto);
+  if(m) f.pedido = String(parseInt(m[1].slice(5), 10));
+  // "OC:" es la orden de compra del cliente.
+  //   TSB: '4500320467-MIGO5000437405' -> 4500320467 (el MIGO es el remito SAP)
+  //   ADA: 'ADARC-0000000152'          -> se conserva entero
+  // Por eso se saca el sufijo '-MIGO…' y NADA MÁS: cortar por el guión rompería
+  // el formato de ADA. Se guarda también lo que decía crudo, así un cliente con
+  // otro formato se ve tal cual en vez de salir mal interpretado.
+  m = /\bOC\s*:\s*(\S+)/.exec(texto);
+  if(m){
+    f.nro_orden_crudo = m[1].trim();
+    f.nro_orden = f.nro_orden_crudo.replace(/-MIGO\d+$/i, '');
+  }
+  return f;
+}
+
+async function comisionesImportPdfs(){
+  var input = document.getElementById('cm-imp-pdf');
+  if(!input || !input.files || !input.files.length) return;
+  var archivos = Array.prototype.slice.call(input.files);
+  CMI.leyendo = true; cmPintarImport();
+  var nuevos = [], problemas = [];
+  try{
+    var mod = await cargarPdfJs();
+    for(var i = 0; i < archivos.length; i++){
+      try{
+        var txt = await cmTextoPdf(mod, await archivos[i].arrayBuffer());
+        var f = cmLeerFactura(txt, archivos[i].name);
+        if(!f.num_factura){ problemas.push(archivos[i].name + ': no encontré el número de factura, la dejo afuera.'); continue; }
+        nuevos.push(f);
+      }catch(e){
+        problemas.push(archivos[i].name + ': no pude leer el PDF (' + ((e && e.message) || e) + ').');
+      }
+    }
+    CMI.pdfs = nuevos;
+  }catch(e){
+    problemas.push('No se pudo cargar el lector de PDF: ' + ((e && e.message) || e));
+    CMI.pdfs = [];
+  }
+  CMI.leyendo = false;
+  cmAsignarFacturas(problemas);
+  cmPintarImport();
+}
+
+/* Asigna cada factura a su grupo de servicios. Ver el comentario de arriba:
+   el grupo es la descripción del trabajo, no la serie suelta. */
+function cmAsignarFacturas(problemas){
+  CMI.avisos = (problemas || []).slice();
+  CMI.servicios.forEach(function(s){
+    s.num_factura = null; s.fecha_facturacion = null;
+    s.pedido = null; s.nro_orden = null; s.nro_orden_crudo = null;
+  });
+  if(!CMI.pdfs.length) return;
+
+  // Cuántas series DEL MES nombra cada PDF. Es lo que después desempata: el PDF
+  // de la 7807 nombra cuatro contenedores y el de la 7808 tres, así que para el
+  // grupo de tres gana el que los cubre exactamente.
+  var rx = {};
+  CMI.servicios.forEach(function(s){
+    var k = cmClave(s.serie);
+    if(k && !rx[k]) rx[k] = cmRegexSerie(s.serie);
+  });
+  var listaSeries = Object.keys(rx);
+  CMI.pdfs.forEach(function(f){
+    f.tiene = {}; f.nSeries = 0;
+    listaSeries.forEach(function(k){
+      if(rx[k] && rx[k].test(f.texto)){ f.tiene[k] = true; f.nSeries++; }
+    });
+  });
+
+  var grupos = {};
+  CMI.servicios.forEach(function(s){
+    var k = String(s.descripcion || '(sin descripción)');
+    (grupos[k] = grupos[k] || []).push(s);
+  });
+
+  var asignadas = {};
+  Object.keys(grupos).forEach(function(k){
+    var g = grupos[k];
+    var vistas = {}, series = [];
+    g.forEach(function(s){ var c = cmClave(s.serie); if(c && !vistas[c]){ vistas[c] = true; series.push(c); } });
+    if(!series.length) return;
+
+    var cands = CMI.pdfs.filter(function(f){
+      return series.every(function(c){ return f.tiene[c]; });
+    });
+    // Primero el que cubre exactamente estas series y ninguna otra del mes.
+    var exactas = cands.filter(function(f){ return f.nSeries === series.length; });
+    var elegida = exactas.length === 1 ? exactas[0] : (cands.length === 1 ? cands[0] : null);
+
+    if(elegida){
+      asignadas[elegida.num_factura] = true;
+      g.forEach(function(s){ if(!s._yaEsta) cmPegarFactura(s, elegida); });
+    }else if(cands.length > 1){
+      CMI.avisos.push('«' + k + '»: la nombran ' + cands.length + ' facturas ('
+        + cands.map(function(f){ return f.num_factura; }).join(', ')
+        + ') y no puedo decidir cuál. Queda sin factura: completala desde «Corregir».');
+    }
+  });
+
+  var huerfanas = CMI.pdfs.filter(function(f){ return !asignadas[f.num_factura]; });
+  if(huerfanas.length){
+    CMI.avisos.push(huerfanas.length + ' factura(s) no cruzaron con ningún grupo de servicios ('
+      + huerfanas.map(function(f){ return f.num_factura; }).join(', ')
+      + '): o nombran contenedores que no están en el Excel de DTM del mes, o el mes elegido no es el suyo.');
+  }
+}
+function cmPegarFactura(s, f){
+  s.num_factura = f.num_factura;
+  s.fecha_facturacion = f.fecha;
+  s.pedido = f.pedido;
+  s.nro_orden = f.nro_orden;
+  s.nro_orden_crudo = f.nro_orden_crudo;
+}
+
+async function comisionesImportConfirmar(){
+  var nuevos = CMI.servicios.filter(function(s){ return !s._yaEsta; });
+  if(!nuevos.length) return;
+  var usuario = cmUsuario();
+  if(!usuario){ try{ toast('No pude identificar tu usuario.'); }catch(_){} return; }
+  var b = document.getElementById('cm-imp-ok');
+  if(b){ b.disabled = true; b.textContent = 'Importando…'; }
+  try{
+    var payload = nuevos.map(function(s){
+      return { periodo:CMI.periodo, serie:s.serie, descripcion:s.descripcion, servicio:s.servicio,
+               costo:s.costo, facturado:s.facturado, cliente:s.cliente,
+               if_equipo:s.if_equipo, tipologia:s.tipologia,
+               num_factura:s.num_factura, fecha_facturacion:s.fecha_facturacion,
+               pedido:s.pedido, nro_orden:s.nro_orden, nro_orden_crudo:s.nro_orden_crudo,
+               fuente:'importado', cargado_por:usuario };
+      // fecha_certificacion, mes_cert y serie_norm los pone el trigger.
+    });
+    for(var i = 0; i < payload.length; i += 100){
+      var r = await sb.from('ind_comisiones_servicios').insert(payload.slice(i, i + 100));
+      if(r.error) throw r.error;
+    }
+    try{ toast(nuevos.length + ' servicio(s) importado(s) a ' + cmNombreMes(CMI.periodo) + '.'); }catch(_){}
+    CM.cargado = false;
+    cmPintarCargando();
+    await cmCargar(CMI.periodo);
+    cmPintar();
+  }catch(e){
+    if(b){ b.disabled = false; b.textContent = 'Importar'; }
+    try{ toast('No se pudo importar: ' + ((e && e.message) || e)); }catch(_){}
   }
 }
 
@@ -12085,6 +12532,11 @@ window.IND = {
     comisionesEditar: comisionesEditar,
     comisionesVolver: comisionesVolver,
     comisionesGuardar: comisionesGuardar,
+    comisionesImportar: comisionesImportar,
+    comisionesImportBuscar: comisionesImportBuscar,
+    comisionesImportPdfs: comisionesImportPdfs,
+    comisionesImportConfirmar: comisionesImportConfirmar,
+    comisionesImportCancelar: comisionesImportCancelar,
     comisionesExcel: comisionesExcel,
     showTab: showTab,
     toggleDetalle: toggleDetalle,
