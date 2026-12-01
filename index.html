@@ -8691,7 +8691,7 @@ function buildFilters() {
   // Years - built dynamically from data
   const years = ['TODOS', ...new Set(allData.map(r => r.anio).filter(Boolean).sort())];
   document.getElementById('year-chips').innerHTML = years.map((y,i) =>
-    `<button class="chip ${i===0?'active':''}" onclick="IND.setAnio('${y}',this)" data-filter="anio">${y==='TODOS'?'Todos':y}</button>`
+    `<button class="chip ${i===0?'active':''}" onclick="IND.setAnio(${escJs(y)},this)" data-filter="anio">${esc(y==='TODOS'?'Todos':y)}</button>`
   ).join('');
 
   // Months - built dynamically from data filtered by year
@@ -8707,8 +8707,8 @@ function rebuildMesChips() {
   const container = document.getElementById('mes-options');
   const items = [['TODOS','Todos'], ...sorted.map(([k,v]) => [k, MESES_LABEL[v]||v])];
   container.innerHTML = items.map(([val, label]) =>
-    `<div onclick="IND.setMesCustom('${val}','${label}')" style="padding:10px 16px;font-size:13px;color:#333;cursor:pointer;border-bottom:1px solid #f0f0f0;white-space:nowrap;" onmouseover="this.style.background='#f7f7f7'" onmouseout="this.style.background='#fff'">${label}</div>`
-  ).join('').replace(/border-bottom:1px solid #f0f0f0;"([^>]*)>[^<]*<\/div>$/, 'border-bottom:none;"$1>' + items[items.length-1][1] + '</div>');
+    `<div onclick="IND.setMesCustom(${escJs(val)},${escJs(label)})" style="padding:10px 16px;font-size:13px;color:#333;cursor:pointer;border-bottom:1px solid #f0f0f0;white-space:nowrap;" onmouseover="this.style.background='#f7f7f7'" onmouseout="this.style.background='#fff'">${esc(label)}</div>`
+  ).join('').replace(/border-bottom:1px solid #f0f0f0;"([^>]*)>[^<]*<\/div>$/, 'border-bottom:none;"$1>' + esc(items[items.length-1][1]) + '</div>');
   const active = curMes !== 'TODOS' && sorted.some(([k]) => k === curMes) ? curMes : 'TODOS';
   const activeLabel = items.find(([k]) => k === active)?.[1] || 'Todos';
   document.getElementById('mes-btn-label').textContent = activeLabel;
@@ -9001,7 +9001,7 @@ function renderDashboard(){
   const ipcMostrar = ipcSel || (IPC_DATA.length>0 ? IPC_DATA[IPC_DATA.length-1] : null);
   const ipcTag = document.getElementById('ipc-tag');
   if(ipcTag) ipcTag.innerHTML = ipcMostrar
-    ? `IPC Acum. ${(ipcMostrar.acum*100).toFixed(1)}%${ipcSel?'':' · '+ipcMostrar.label}` : '';
+    ? `IPC Acum. ${(ipcMostrar.acum*100).toFixed(1)}%${ipcSel?'':' · '+esc(ipcMostrar.label)}` : '';
 
   document.getElementById('kpi-main').innerHTML=`
     <div class="kpi-card" style="grid-column:1/-1"><div class="kpi-label">Alquilado valorizado</div><div class="kpi-value">${fmtM(ing)}</div><div class="kpi-sub">pesos · valor mensual de lo alquilado (no es lo facturado)</div></div>
@@ -9071,7 +9071,7 @@ function renderDashboard(){
       document.getElementById('tabla-vf').innerHTML=
         `<thead><tr><th ${TH}>Mes</th><th ${TH} style="text-align:right">Valorizado</th><th ${TH} style="text-align:right">Facturado</th><th ${TH} style="text-align:right">Fact./Val.</th></tr></thead><tbody>`+
         filas.map((f,i)=>`<tr style="background:${i%2===0?'#fafafa':'#fff'}">
-          <td ${TD_MES}>${f.label}</td>
+          <td ${TD_MES}>${esc(f.label)}</td>
           <td ${TD} style="padding:8px 10px;border-bottom:1px solid var(--gray-100);text-align:right">${fmtM(f.val)}</td>
           <td ${TD} style="padding:8px 10px;border-bottom:1px solid var(--gray-100);text-align:right">${fmtM(f.fac)}</td>
           <td ${TD} style="padding:8px 10px;border-bottom:1px solid var(--gray-100);text-align:right;font-weight:600;color:${colorR(f.r)}">${tv(f)}</td>
@@ -9160,7 +9160,7 @@ function renderDashboard(){
     const tot2=v.alq+v.stock;
     const p2=tot2>0?(v.alq/tot2*100).toFixed(0):0;
     const tipShort=tip.replace('CONTENEDOR ','').replace('MODULO ','MOD ');
-    return`<tr><td style="font-size:11px">${tipShort}</td><td>${v.alq}</td><td>${v.stock}</td><td><div style="display:flex;align-items:center;gap:4px"><div class="bar-bg" style="width:40px;margin:0"><div class="bar-fill" style="width:${p2}%;background:#00B050"></div></div><span style="font-size:10px">${p2}%</span></div></td></tr>`;
+    return`<tr><td style="font-size:11px">${esc(tipShort)}</td><td>${v.alq}</td><td>${v.stock}</td><td><div style="display:flex;align-items:center;gap:4px"><div class="bar-bg" style="width:40px;margin:0"><div class="bar-fill" style="width:${p2}%;background:#00B050"></div></div><span style="font-size:10px">${p2}%</span></div></td></tr>`;
   }).join('');
 }
 
@@ -9191,12 +9191,12 @@ function renderDTM(){
   });
 
   document.getElementById('dtm-table-body').innerHTML=dtmFilt.map(r=>
-    `<tr><td style="font-size:11px">${r.serie}</td><td><span class="badge ok">${r.tipo}</span></td><td style="font-size:11px">${r.desc}</td><td style="white-space:nowrap">${fmtK(r.fact)}</td></tr>`
+    `<tr><td style="font-size:11px">${esc(r.serie)}</td><td><span class="badge ok">${esc(r.tipo)}</span></td><td style="font-size:11px">${esc(r.desc)}</td><td style="white-space:nowrap">${fmtK(r.fact)}</td></tr>`
   ).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--gray-400);padding:20px">Sin registros para este filtro</td></tr>';
 
   const ipcBody = document.getElementById('ipc-body');
   if(ipcBody) ipcBody.innerHTML = IPC_DATA.length > 0
-    ? IPC_DATA.map(r=>`<tr><td>${r.label}</td><td>${(r.mensual*100).toFixed(1)}%</td><td><span class="badge warn">${(r.acum*100).toFixed(1)}%</span></td></tr>`).join('')
+    ? IPC_DATA.map(r=>`<tr><td>${esc(r.label)}</td><td>${(r.mensual*100).toFixed(1)}%</td><td><span class="badge warn">${(r.acum*100).toFixed(1)}%</span></td></tr>`).join('')
     : '<tr><td colspan="3" style="text-align:center;color:var(--gray-400);padding:16px">Cargá el Excel para ver datos de IPC</td></tr>';
 }
 
@@ -9213,8 +9213,10 @@ function renderMessages(msgs){
     const name=m.user_name||m.user_email.split('@')[0];
     const t=new Date(m.created_at);
     const time=t.getHours()+':'+String(t.getMinutes()).padStart(2,'0');
-    return`<div class="msg ${isMe?'me':'other'}">${!isMe?`<div class="msg-sender">${name}</div>`:''}
-      <div class="msg-bubble">${m.message}</div><div class="msg-time">${time}</div></div>`;
+    // El texto del chat lo escribe una persona: es el dato menos de confianza
+    // de toda la vista. Va escapado sí o sí.
+    return`<div class="msg ${isMe?'me':'other'}">${!isMe?`<div class="msg-sender">${esc(name)}</div>`:''}
+      <div class="msg-bubble">${esc(m.message)}</div><div class="msg-time">${esc(time)}</div></div>`;
   }).join('');
   el.scrollTop=el.scrollHeight;
 }
@@ -9255,12 +9257,12 @@ async function loadNotifications(){
     const isNew=!n.read;
     return`<div class="notif-item" onclick="IND.markRead(${n.id})" style="cursor:pointer">
       <div class="notif-dot ${isNew?'':'read'}"></div>
-      <div style="flex:1"><div class="notif-text">${n.body}</div><div class="notif-time">${time}${isNew?' · <span style="color:var(--green);font-weight:600">Tocar para marcar como leída</span>':''}</div></div>
+      <div style="flex:1"><div class="notif-text">${esc(n.body)}</div><div class="notif-time">${esc(time)}${isNew?' · <span style="color:var(--green);font-weight:600">Tocar para marcar como leída</span>':''}</div></div>
     </div>`;
   }).join('');
   const upHist=notifs.filter(n=>n.title==='Datos actualizados');
   document.getElementById('upload-history').innerHTML=upHist.length
-    ?upHist.map(n=>`<div class="notif-item"><div class="notif-dot read"></div><div><div class="notif-text">${n.body}</div><div class="notif-time">${new Date(n.created_at).toLocaleDateString('es-AR')}</div></div></div>`).join('')
+    ?upHist.map(n=>`<div class="notif-item"><div class="notif-dot read"></div><div><div class="notif-text">${esc(n.body)}</div><div class="notif-time">${new Date(n.created_at).toLocaleDateString('es-AR')}</div></div></div>`).join('')
     :'<div style="font-size:13px;color:var(--gray-400);padding:10px 0">Aún no hay actualizaciones</div>';
 }
 
@@ -9817,7 +9819,7 @@ function renderStockLista(){
   const incompletos=STOCK_ITEMS.filter(x=>x.estado==='ALQUILER'&&!(Number(x.importe_mensual)>0)).length;
   const raros=STOCK_ITEMS.filter(x=>x.estado==='ALQUILER'&&importeSospechoso(x.moneda,x.importe_mensual)).length;
   if(chips) chips.innerHTML=[['','Todos'],...ESTADOS.map(e=>[e,e[0]+e.slice(1).toLowerCase()])]
-    .map(([v,l])=>`<button class="stk-chip ${stkFiltro===v?'active':''}" onclick="IND.setStkFiltro('${v}')">${l}${v?` ${STOCK_ITEMS.filter(x=>x.estado===v).length}`:''}</button>`).join('')
+    .map(([v,l])=>`<button class="stk-chip ${stkFiltro===v?'active':''}" onclick="IND.setStkFiltro(${escJs(v)})">${esc(l)}${v?` ${STOCK_ITEMS.filter(x=>x.estado===v).length}`:''}</button>`).join('')
     + (incompletos?`<button class="stk-chip ${stkFiltro==='_falta'?'active':''}" style="border-color:#f59e0b;color:${stkFiltro==='_falta'?'#fff':'#92400e'};${stkFiltro==='_falta'?'background:#f59e0b':''}" onclick="IND.setStkFiltro('_falta')">⚠ Sin importe ${incompletos}</button>`:'')
     + (raros?`<button class="stk-chip ${stkFiltro==='_raro'?'active':''}" style="border-color:#ef4444;color:${stkFiltro==='_raro'?'#fff':'#b91c1c'};${stkFiltro==='_raro'?'background:#ef4444':''}" onclick="IND.setStkFiltro('_raro')">⚠ Revisar importe ${raros}</button>`:'');
   const d=stockFiltrado();
@@ -9831,11 +9833,11 @@ function renderStockLista(){
       +(usd?'u$s ':'$ ')+v.toLocaleString('es-AR')+(x.estado==='ALQUILER'?'':' <span class="sub">lista</span>');
   };
   cont.innerHTML=d.slice(0,400).map(x=>`
-    <div class="stk-row ${fichaAbierta===x.serie?'sel':''}" onclick="IND.abrirFicha('${x.serie.replace(/'/g,"\\'")}')">
-      <div><div class="ser">${x.serie}</div>${x.if_codigo?`<div class="sub">${x.if_codigo}</div>`:''}</div>
-      <div class="hide-sm"><div>${(x.tipologia||'—').replace('CONTENEDOR ','').replace('MODULO ','MOD ')}</div><div class="sub">${x.ubicacion||''}</div></div>
-      <div><span class="est est-${x.estado.replace(/\s+/g,'')}">${x.estado[0]+x.estado.slice(1).toLowerCase()}</span></div>
-      <div class="hide-sm">${x.cliente||'<span class="sub">—</span>'}</div>
+    <div class="stk-row ${fichaAbierta===x.serie?'sel':''}" onclick="IND.abrirFicha(${escJs(x.serie)})">
+      <div><div class="ser">${esc(x.serie)}</div>${x.if_codigo?`<div class="sub">${esc(x.if_codigo)}</div>`:''}</div>
+      <div class="hide-sm"><div>${esc((x.tipologia||'—').replace('CONTENEDOR ','').replace('MODULO ','MOD '))}</div><div class="sub">${esc(x.ubicacion||'')}</div></div>
+      <div><span class="est est-${esc(x.estado.replace(/\s+/g,''))}">${esc(x.estado[0]+x.estado.slice(1).toLowerCase())}</span></div>
+      <div class="hide-sm">${x.cliente?esc(x.cliente):'<span class="sub">—</span>'}</div>
       <div class="hide-sm">${money(x)}</div>
     </div>`).join('')
     + (d.length>400?`<div style="padding:10px;text-align:center;color:var(--gray-400);font-size:11px">Mostrando 400 de ${d.length}. Afiná la búsqueda.</div>`:'');
@@ -9873,12 +9875,17 @@ function abrirFicha(serie){
   if(!x) return;
   document.getElementById('ficha-serie').textContent=x.serie;
   document.getElementById('ficha-badges').innerHTML=
-    `<span class="est est-${x.estado.replace(/\s+/g,'')}">${x.estado[0]+x.estado.slice(1).toLowerCase()}</span>`+
-    (x.sucursal?`<span class="est" style="background:var(--gray-100);color:var(--gray-600)">${x.sucursal}</span>`:'')+
-    (x.propiedad?`<span class="est" style="background:var(--gray-100);color:var(--gray-600)">${x.propiedad}</span>`:'');
+    `<span class="est est-${esc(x.estado.replace(/\s+/g,''))}">${esc(x.estado[0]+x.estado.slice(1).toLowerCase())}</span>`+
+    (x.sucursal?`<span class="est" style="background:var(--gray-100);color:var(--gray-600)">${esc(x.sucursal)}</span>`:'')+
+    (x.propiedad?`<span class="est" style="background:var(--gray-100);color:var(--gray-600)">${esc(x.propiedad)}</span>`:'');
   const usd=String(x.moneda||'').toUpperCase().includes('DOLAR');
   const sim=usd?'u$s ':'$ ';
-  const f=(k,v)=>v?`<div class="fld"><span class="k">${k}</span><span class="v">${v}</span></div>`:'';
+  // El escapado va ACÁ ADENTRO y no en cada llamada: `f()` arma catorce campos
+  // de la ficha (tipología, cliente, ubicación, contacto, detalle…) y todos
+  // salen del Excel de stock. Haciéndolo en el helper no hay forma de agregar
+  // un campo nuevo y olvidarse. Se revisó que a `f()` nunca se le pase HTML a
+  // propósito: los catorce valores son texto o números ya formateados.
+  const f=(k,v)=>v?`<div class="fld"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`:'';
   const hist=historialDe(x.serie);
   document.getElementById('ficha-body').innerHTML=`
     ${f('Tipología',x.tipologia)}${f('IF',x.if_codigo)}
@@ -9890,7 +9897,7 @@ function abrirFicha(serie){
     ${f('Tarifa de lista',x.tarifa_lista?sim+Number(x.tarifa_lista).toLocaleString('es-AR'):'')}
     ${f('Se cobra hoy',x.estado==='ALQUILER'&&x.importe_mensual?sim+Number(x.importe_mensual).toLocaleString('es-AR'):'')}
     ${(()=>{const r=x.estado==='ALQUILER'&&importeSospechoso(x.moneda,x.importe_mensual);
-       return r?`<div style="background:#FEF2F2;border:1px solid #fecaca;color:#b91c1c;border-radius:8px;padding:8px 10px;font-size:11.5px;margin-top:8px">⚠ Revisar: ${r}. Corregilo desde <b>Editar datos</b>.</div>`:'';})()}
+       return r?`<div style="background:#FEF2F2;border:1px solid #fecaca;color:#b91c1c;border-radius:8px;padding:8px 10px;font-size:11.5px;margin-top:8px">⚠ Revisar: ${esc(r)}. Corregilo desde <b>Editar datos</b>.</div>`:'';})()}
     ${f('Detalle',x.detalle)}
     ${esUsoInterno(x)?`
       <div style="background:#F3F4F6;border:1px solid var(--gray-200);border-radius:8px;padding:10px 12px;font-size:11.5px;color:var(--gray-600);margin:12px 0">
@@ -9900,23 +9907,23 @@ function abrirFicha(serie){
       </div>`:''}
     <div class="acc">
       ${esUsoInterno(x) ? (puedeTocarUsoInterno()?`
-          <button class="pri" onclick="IND.cambiarEstado('${x.serie}','STOCK')">Devolver a stock</button>
-          <button onclick="IND.cambiarEstado('${x.serie}','MANTENIMIENTO')">A mantenimiento</button>
-          <button onclick="IND.formAlquilar('${x.serie}')">Alquilar</button>`:'')
+          <button class="pri" onclick="IND.cambiarEstado(${escJs(x.serie)},'STOCK')">Devolver a stock</button>
+          <button onclick="IND.cambiarEstado(${escJs(x.serie)},'MANTENIMIENTO')">A mantenimiento</button>
+          <button onclick="IND.formAlquilar(${escJs(x.serie)})">Alquilar</button>`:'')
       : `
-      ${x.estado!=='ALQUILER'?`<button class="pri" onclick="IND.formAlquilar('${x.serie}')">Alquilar</button>`:''}
-      ${x.estado==='ALQUILER'?`<button class="pri" onclick="IND.formDevolver('${x.serie}')">Devolver</button>`:''}
-      ${x.estado!=='MANTENIMIENTO'?`<button onclick="IND.cambiarEstado('${x.serie}','MANTENIMIENTO')">A mantenimiento</button>`:`<button onclick="IND.cambiarEstado('${x.serie}','STOCK')">Sale de taller</button>`}
-      ${x.estado!=='RESERVADO'?`<button onclick="IND.cambiarEstado('${x.serie}','RESERVADO')">Reservar</button>`:''}
-      <button onclick="IND.cambiarEstado('${x.serie}','USO INTERNO')">Pasar a uso interno</button>`}
-      <button onclick="IND.formEditar('${x.serie}')">Editar datos</button>
+      ${x.estado!=='ALQUILER'?`<button class="pri" onclick="IND.formAlquilar(${escJs(x.serie)})">Alquilar</button>`:''}
+      ${x.estado==='ALQUILER'?`<button class="pri" onclick="IND.formDevolver(${escJs(x.serie)})">Devolver</button>`:''}
+      ${x.estado!=='MANTENIMIENTO'?`<button onclick="IND.cambiarEstado(${escJs(x.serie)},'MANTENIMIENTO')">A mantenimiento</button>`:`<button onclick="IND.cambiarEstado(${escJs(x.serie)},'STOCK')">Sale de taller</button>`}
+      ${x.estado!=='RESERVADO'?`<button onclick="IND.cambiarEstado(${escJs(x.serie)},'RESERVADO')">Reservar</button>`:''}
+      <button onclick="IND.cambiarEstado(${escJs(x.serie)},'USO INTERNO')">Pasar a uso interno</button>`}
+      <button onclick="IND.formEditar(${escJs(x.serie)})">Editar datos</button>
     </div>
     <div id="ficha-form"></div>
     <div class="section-title" style="margin:16px 0 6px">Historial</div>
     ${hist.length?`<div class="tl">${hist.map(h=>`
       <div class="tl-i ${h.old?'old':''}">
-        <div class="tl-c">${h.cliente||h.titulo}</div>
-        <div class="tl-m">${h.detalle}</div>
+        <div class="tl-c">${esc(h.cliente||h.titulo)}</div>
+        <div class="tl-m">${esc(h.detalle)}</div>
       </div>`).join('')}</div>`
       :'<div style="font-size:12px;color:var(--gray-400);padding:6px 0">Sin movimientos registrados</div>'}
   `;
@@ -9998,8 +10005,8 @@ const MONEDA_LABEL={'LISTA DOLARES':'Dólar billete (u$s)','LISTA DOLARES DIVISA
 function selectMoneda(id,actual){
   const a=String(actual||'').trim().toUpperCase();
   const otras=MONEDAS.includes(a)||!a?[]:[a];
-  return `<select id="${id}" onchange="IND.refrescarSimbolo('${id}')">`
-    +[...MONEDAS,...otras].map(m=>`<option value="${esc(m)}" ${a===m?'selected':''}>${MONEDA_LABEL[m]||m}</option>`).join('')
+  return `<select id="${esc(id)}" onchange="IND.refrescarSimbolo(${escJs(id)})">`
+    +[...MONEDAS,...otras].map(m=>`<option value="${esc(m)}" ${a===m?'selected':''}>${esc(MONEDA_LABEL[m]||m)}</option>`).join('')
     +`</select>`;
 }
 // El símbolo que acompaña al importe sigue a la moneda elegida.
@@ -10009,14 +10016,53 @@ function refrescarSimbolo(idSelect){
   const usd=String(sel.value).toUpperCase().includes('DOLAR');
   document.querySelectorAll('[data-simbolo]').forEach(e=>{ e.textContent = usd?'u$s':'$'; });
 }
-function esc(v){ return String(v==null?'':v).replace(/"/g,'&quot;'); }
+/* ESCAPADO DE HTML ADENTRO DEL IIFE — leer antes de tocar.
+ *
+ * Hasta el 1/12/2026 esta función escapaba SOLO la comilla doble. Alcanzaba
+ * para los `value="…"` de los formularios de la ficha, que es para lo único
+ * que se usaba, pero no para texto HTML: `esc('<img src=x onerror=…>')`
+ * devolvía el tag intacto. Y como adentro de este IIFE esta `esc()` TAPA a la
+ * buena del CRM (línea 2573, que escapa & < > "), cualquier código nuevo que
+ * la usara creyendo que protegía quedaba expuesto. Era XSS almacenado: los
+ * datos salen de Excels de Tango que sube cualquiera del equipo.
+ *
+ * Ahora escapa & < > " ' — igual que la del CRM más la comilla simple, o sea
+ * que es equivalente a `rcEsc()` y `cmEsc()`, los escapers que los bloques de
+ * Repcont y Comisiones habían tenido que definirse por separado justamente
+ * para no usar esta.
+ *
+ * Se revisaron los 10 usos que tenía antes del cambio: ocho `value="…"`, un
+ * `<option value="…">` y un `<textarea>`. Los diez son sinks de HTML, así que
+ * escapar de más no rompe ninguno: `&amp;` se muestra como `&` tanto en un
+ * atributo como adentro de un textarea. No hay ningún uso que vaya a
+ * textContent, a una URL o a una query, que son los casos donde esto sí
+ * molestaría. */
+function esc(v){
+  return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/* Para un valor que va adentro de un onclick, o sea JAVASCRIPT ADENTRO DE UN
+ * ATRIBUTO HTML. Son dos contextos anidados y escapar para uno solo no sirve:
+ * el navegador primero decodifica las entidades del atributo y recién después
+ * parsea lo que queda como JS.
+ *
+ * Lo que había antes era `onclick="IND.abrirFicha('${x.serie.replace(/'/g,"\\'")}')"`,
+ * que escapa la comilla simple para el JS pero deja pasar la doble, que cierra
+ * el atributo y permite colgarle otro (`" onmouseover="…`).
+ *
+ * `JSON.stringify` arma el literal JS completo —con sus comillas dobles, las
+ * barras invertidas y los caracteres de control ya resueltos— y después `esc()`
+ * lo vuelve seguro como atributo. El navegador decodifica `&quot;` a `"` y le
+ * entrega al parser de JS exactamente el literal que armó JSON.stringify.
+ * Se usa SIN comillas alrededor: IND.abrirFicha(${escJs(x.serie)}). */
+function escJs(v){ return esc(JSON.stringify(v==null?'':String(v))); }
 
 function formAlquilar(serie){
   const x=STOCK_ITEMS.find(i=>i.serie===serie);
   const usd=String(x.moneda||'').toUpperCase().includes('DOLAR');
   document.getElementById('ficha-form').innerHTML=`
     <div class="frm">
-      <div style="font-size:12px;font-weight:700;color:var(--gray-900)">Alquilar ${x.serie}</div>
+      <div style="font-size:12px;font-weight:700;color:var(--gray-900)">Alquilar ${esc(x.serie)}</div>
       <label>Cliente</label>
       <input id="fa-cli" list="fa-clis" value="${esc(x.cliente)}" placeholder="Nombre del cliente">
       <datalist id="fa-clis">${clientesConocidos().map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
@@ -10026,13 +10072,13 @@ function formAlquilar(serie){
       <input id="fa-imp" type="number" step="0.01" value="${Number(x.importe_mensual)||Number(x.tarifa_lista)||''}">
       <div style="font-size:11px;color:var(--gray-400);margin-top:3px">Tarifa de lista del artículo: ${Number(x.tarifa_lista||0).toLocaleString('es-AR')||'—'}</div>
       <label>Fecha de entrega</label>
-      <input id="fa-fec" type="date" value="${x.fecha_entrega||hoyISO()}">
+      <input id="fa-fec" type="date" value="${esc(x.fecha_entrega||hoyISO())}">
       <label>Ubicación</label>
       <input id="fa-ubi" value="${esc(x.ubicacion)}">
       <label>Contacto comercial</label>
       <input id="fa-con" value="${esc(x.contacto)}">
       <div class="acc" style="margin-bottom:0">
-        <button class="pri" onclick="IND.guardarAlquiler('${serie}')">Confirmar alquiler</button>
+        <button class="pri" onclick="IND.guardarAlquiler(${escJs(serie)})">Confirmar alquiler</button>
         <button onclick="document.getElementById('ficha-form').innerHTML=''">Cancelar</button>
       </div>
     </div>`;
@@ -10060,8 +10106,8 @@ function formDevolver(serie){
   const x=STOCK_ITEMS.find(i=>i.serie===serie);
   document.getElementById('ficha-form').innerHTML=`
     <div class="frm">
-      <div style="font-size:12px;font-weight:700;color:var(--gray-900)">Devolver ${x.serie}</div>
-      <div style="font-size:11.5px;color:var(--gray-500);margin-top:4px">Sale de ${x.cliente||'—'} y vuelve a stock. Deja de sumar al mes.</div>
+      <div style="font-size:12px;font-weight:700;color:var(--gray-900)">Devolver ${esc(x.serie)}</div>
+      <div style="font-size:11.5px;color:var(--gray-500);margin-top:4px">Sale de ${esc(x.cliente||'—')} y vuelve a stock. Deja de sumar al mes.</div>
       <label>Fecha de devolución</label>
       <input id="fd-fec" type="date" value="${hoyISO()}">
       <label>Vuelve a</label>
@@ -10069,7 +10115,7 @@ function formDevolver(serie){
       <label>Nota (opcional)</label>
       <input id="fd-nota" placeholder="Motivo, estado del equipo...">
       <div class="acc" style="margin-bottom:0">
-        <button class="pri" onclick="IND.guardarDevolucion('${serie}')">Confirmar devolución</button>
+        <button class="pri" onclick="IND.guardarDevolucion(${escJs(serie)})">Confirmar devolución</button>
         <button onclick="document.getElementById('ficha-form').innerHTML=''">Cancelar</button>
       </div>
     </div>`;
@@ -10092,15 +10138,15 @@ function cambiarEstado(serie,nuevo){
   const nom={MANTENIMIENTO:'mantenimiento',RESERVADO:'reservado','USO INTERNO':'uso interno',STOCK:'stock'}[nuevo]||nuevo.toLowerCase();
   document.getElementById('ficha-form').innerHTML=`
     <div class="frm">
-      <div style="font-size:12px;font-weight:700;color:var(--gray-900)">${x.serie} pasa a ${nom}</div>
-      ${x.estado==='ALQUILER'?`<div style="font-size:11.5px;color:var(--gray-500);margin-top:4px">Sale de ${x.cliente||'—'} y deja de sumar al mes.</div>`:''}
+      <div style="font-size:12px;font-weight:700;color:var(--gray-900)">${esc(x.serie)} pasa a ${esc(nom)}</div>
+      ${x.estado==='ALQUILER'?`<div style="font-size:11.5px;color:var(--gray-500);margin-top:4px">Sale de ${esc(x.cliente||'—')} y deja de sumar al mes.</div>`:''}
       ${nuevo==='USO INTERNO'?`<div style="font-size:11.5px;color:#92400e;margin-top:4px">Sale de la flota y deja de contar en todos los indicadores. Después solo el administrador va a poder devolverlo.</div>`:''}
       <label>Fecha del movimiento</label>
       <input id="fc-fec" type="date" value="${hoyISO()}">
       <label>Nota (opcional)</label>
       <input id="fc-nota" placeholder="Motivo, estado del equipo...">
       <div class="acc" style="margin-bottom:0">
-        <button class="pri" onclick="IND.guardarEstado('${serie}','${nuevo}')">Confirmar</button>
+        <button class="pri" onclick="IND.guardarEstado(${escJs(serie)},${escJs(nuevo)})">Confirmar</button>
         <button onclick="document.getElementById('ficha-form').innerHTML=''">Cancelar</button>
       </div>
     </div>`;
@@ -10121,7 +10167,7 @@ function formEditar(serie){
   const x=STOCK_ITEMS.find(i=>i.serie===serie);
   document.getElementById('ficha-form').innerHTML=`
     <div class="frm">
-      <div style="font-size:12px;font-weight:700;color:var(--gray-900)">Editar ${x.serie}</div>
+      <div style="font-size:12px;font-weight:700;color:var(--gray-900)">Editar ${esc(x.serie)}</div>
       <label>Ubicación</label><input id="fe-ubi" value="${esc(x.ubicacion)}">
       <label>Contacto comercial</label><input id="fe-con" value="${esc(x.contacto)}">
       <label>Lista de precios</label>
@@ -10132,10 +10178,10 @@ function formEditar(serie){
       <label>Vigente desde</label>
       <input id="fe-vig" type="date" value="${hoyISO()}">
       <div style="font-size:11px;color:var(--gray-400);margin-top:3px">Fecha real del cambio de tarifa o de lista. Es la que queda en el historial.</div>
-      <label>Vencimiento de OC</label><input id="fe-oc" type="date" value="${x.vto_oc||''}">
+      <label>Vencimiento de OC</label><input id="fe-oc" type="date" value="${esc(x.vto_oc||'')}">
       <label>Detalle / compromiso</label><textarea id="fe-det" rows="2">${esc(x.detalle)}</textarea>
       <div class="acc" style="margin-bottom:0">
-        <button class="pri" onclick="IND.guardarEdicion('${serie}')">Guardar</button>
+        <button class="pri" onclick="IND.guardarEdicion(${escJs(serie)})">Guardar</button>
         <button onclick="document.getElementById('ficha-form').innerHTML=''">Cancelar</button>
       </div>
     </div>`;
@@ -10282,7 +10328,7 @@ function renderStock(){
   document.getElementById('stock-tipologia-body').innerHTML=Object.entries(typs)
     .sort((a,b)=>(b[1].alq+b[1].stock)-(a[1].alq+a[1].stock)).map(([tip,v])=>{
       const t2=v.alq+v.stock, p=t2>0?(v.alq/t2*100).toFixed(0):0;
-      return`<tr><td style="font-size:11px">${tip.replace('CONTENEDOR ','').replace('MODULO ','MOD ')}</td><td>${v.alq}</td><td>${v.stock}</td><td>${t2}</td><td><span class="badge ${p>=80?'ok':'warn'}">${p}%</span></td></tr>`;
+      return`<tr><td style="font-size:11px">${esc(tip.replace('CONTENEDOR ','').replace('MODULO ','MOD '))}</td><td>${v.alq}</td><td>${v.stock}</td><td>${t2}</td><td><span class="badge ${p>=80?'ok':'warn'}">${p}%</span></td></tr>`;
     }).join('');
 }
 
@@ -10437,7 +10483,7 @@ function renderAuditoria(){
         Tango para auditarlo, o cerralo directamente para dejarlo fijo.
       </div>
       <div class="acc" style="margin-bottom:0">
-        <button onclick="IND.cerrarMes('${m}')">Cerrar ${mesLindo(m)} sin auditar</button>
+        <button onclick="IND.cerrarMes(${escJs(m)})">Cerrar ${esc(mesLindo(m))} sin auditar</button>
       </div>
     </div>`).join('');
   if(!AUDIT.mes){ cont.innerHTML=avisos; return; }
@@ -10453,11 +10499,11 @@ function renderAuditoria(){
       </div>
       ${ok?'':`<div style="overflow-x:auto;max-height:280px"><table class="data-table" style="font-size:11.5px">
         <thead><tr><th>Serie</th><th>Campo</th><th>En la app</th><th>En Tango</th></tr></thead>
-        <tbody>${AUDIT.difs.slice(0,80).map(d=>`<tr><td style="font-family:ui-monospace,monospace">${d.serie}</td><td>${d.campo}</td><td>${d.app}</td><td>${d.tango}</td></tr>`).join('')}</tbody>
+        <tbody>${AUDIT.difs.slice(0,80).map(d=>`<tr><td style="font-family:ui-monospace,monospace">${esc(d.serie)}</td><td>${esc(d.campo)}</td><td>${esc(d.app)}</td><td>${esc(d.tango)}</td></tr>`).join('')}</tbody>
       </table>${AUDIT.difs.length>80?`<div style="padding:8px;color:var(--gray-400);font-size:11px">y ${AUDIT.difs.length-80} más</div>`:''}</div>`}
       <div class="acc" style="margin-bottom:0">
         ${cerrado?'<button disabled style="opacity:.5">Mes ya cerrado</button>'
-          :`<button class="${ok?'pri':''}" onclick="IND.cerrarMes('${AUDIT.mes}')">${ok?'Cerrar '+lindo:'Cerrar igual (hay diferencias)'}</button>`}
+          :`<button class="${ok?'pri':''}" onclick="IND.cerrarMes(${escJs(AUDIT.mes)})">${ok?'Cerrar '+esc(lindo):'Cerrar igual (hay diferencias)'}</button>`}
       </div>
     </div>`;
 }
@@ -10641,7 +10687,7 @@ function renderClientes() {
       const isJun = r.mes === 'JUNIO';
       const bold = isJun ? 'font-weight:700;color:var(--gray-900)' : '';
       return `<tr style="${rowStyle(i)}">
-        <td ${TD_MES} style="padding:8px 10px;border-bottom:1px solid var(--gray-100);color:${isJun?'var(--green)':'var(--gray-500)'};font-size:11px;font-weight:600;white-space:nowrap">${r.mes}</td>
+        <td ${TD_MES} style="padding:8px 10px;border-bottom:1px solid var(--gray-100);color:${isJun?'var(--green)':'var(--gray-500)'};font-size:11px;font-weight:600;white-space:nowrap">${esc(r.mes)}</td>
         <td ${TD} style="padding:8px 10px;border-bottom:1px solid var(--gray-100);text-align:right;${bold}">${fmt(r.activos)}</td>
         <td ${TD} style="padding:8px 10px;border-bottom:1px solid var(--gray-100);text-align:right;${bold}">${fmt(r.nuevos)}</td>
         <td ${TD} style="padding:8px 10px;border-bottom:1px solid var(--gray-100);text-align:right;color:${r.altas>0?'var(--green)':'inherit'};${bold}">${fmt(r.altas)}</td>
@@ -10654,21 +10700,21 @@ function renderClientes() {
   document.getElementById('clientes-nuevos-table').innerHTML = nuevos.length === 0
     ? `<tr><td colspan="4" style="padding:12px 16px;color:var(--gray-400);font-size:12px">Sin registros para el período</td></tr>`
     : `<thead><tr><th ${TH}>Mes</th><th ${TH}>Cliente</th><th ${TH}>Serie</th><th ${TH}>Tipología</th></tr></thead><tbody>` +
-      nuevos.map((r,i) => `<tr style="${rowStyle(i)}"><td ${TD_MES}>${r.mes}</td><td ${TD}>${r.cliente}</td><td ${TD} style="padding:8px 10px;border-bottom:1px solid var(--gray-100);font-family:monospace;font-size:11px;color:var(--gray-600)">${r.serie}</td><td ${TD}>${r.tipologia}</td></tr>`).join('') + '</tbody>';
+      nuevos.map((r,i) => `<tr style="${rowStyle(i)}"><td ${TD_MES}>${esc(r.mes)}</td><td ${TD}>${esc(r.cliente)}</td><td ${TD} style="padding:8px 10px;border-bottom:1px solid var(--gray-100);font-family:monospace;font-size:11px;color:var(--gray-600)">${esc(r.serie)}</td><td ${TD}>${esc(r.tipologia)}</td></tr>`).join('') + '</tbody>';
 
   // Altas
   const altas = mesFilter ? CLIENTES_ALTAS.filter(r => mesDe(r) === mesFilter) : CLIENTES_ALTAS;
   document.getElementById('clientes-altas-table').innerHTML = altas.length === 0
     ? `<tr><td colspan="4" style="padding:12px 16px;color:var(--gray-400);font-size:12px">Sin registros para el período</td></tr>`
     : `<thead><tr><th ${TH}>Mes</th><th ${TH}>Serie</th><th ${TH}>Tipología</th><th ${TH}>Cliente</th></tr></thead><tbody>` +
-      altas.map((r,i) => `<tr style="${rowStyle(i)}"><td ${TD_MES}>${r.mes}</td><td ${TD} style="padding:8px 10px;border-bottom:1px solid var(--gray-100);font-family:monospace;font-size:11px;color:var(--gray-600)">${r.serie}</td><td ${TD}>${r.tipologia}</td><td ${TD}>${r.cliente}</td></tr>`).join('') + '</tbody>';
+      altas.map((r,i) => `<tr style="${rowStyle(i)}"><td ${TD_MES}>${esc(r.mes)}</td><td ${TD} style="padding:8px 10px;border-bottom:1px solid var(--gray-100);font-family:monospace;font-size:11px;color:var(--gray-600)">${esc(r.serie)}</td><td ${TD}>${esc(r.tipologia)}</td><td ${TD}>${esc(r.cliente)}</td></tr>`).join('') + '</tbody>';
 
   // Bajas
   const bajas = mesFilter ? CLIENTES_BAJAS.filter(r => mesDe(r) === mesFilter) : CLIENTES_BAJAS;
   document.getElementById('clientes-bajas-table').innerHTML = bajas.length === 0
     ? `<tr><td colspan="4" style="padding:12px 16px;color:var(--gray-400);font-size:12px">Sin registros para el período</td></tr>`
     : `<thead><tr><th ${TH}>Mes</th><th ${TH}>Serie</th><th ${TH}>Tipología</th><th ${TH}>Cliente</th></tr></thead><tbody>` +
-      bajas.map((r,i) => `<tr style="${rowStyle(i)}"><td ${TD_MES}>${r.mes}</td><td ${TD} style="padding:8px 10px;border-bottom:1px solid var(--gray-100);font-family:monospace;font-size:11px;color:var(--gray-600)">${r.serie}</td><td ${TD}>${r.tipologia}</td><td ${TD}>${r.cliente}</td></tr>`).join('') + '</tbody>';
+      bajas.map((r,i) => `<tr style="${rowStyle(i)}"><td ${TD_MES}>${esc(r.mes)}</td><td ${TD} style="padding:8px 10px;border-bottom:1px solid var(--gray-100);font-family:monospace;font-size:11px;color:var(--gray-600)">${esc(r.serie)}</td><td ${TD}>${esc(r.tipologia)}</td><td ${TD}>${esc(r.cliente)}</td></tr>`).join('') + '</tbody>';
 }
 
 function toggleDetalle(key) {
