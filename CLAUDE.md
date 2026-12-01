@@ -617,7 +617,8 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
     acceso al resto era un botón que decía **«Corregir»** y abría directo el
     formulario de edición: prometía menos de lo que hacía y te dejaba parado
     adentro de una pantalla de edición cuando solo querías mirar. Ahora:
-    - **«Ampliar»** abre el detalle en **modo lectura**, agrupado por las tres
+    - **«Ver»** (mismo nombre que usa Control DTM para lo mismo) abre el
+      detalle en **modo lectura**, agrupado por las tres
       bandas de color del Excel (el servicio / el costo-proveedor / la
       facturación-cliente), con los comprobantes, el historial de correcciones
       y de dónde salió la fila. Un lápiz al lado del botón marca los renglones

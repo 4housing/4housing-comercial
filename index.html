@@ -11854,7 +11854,7 @@ function cmPintar(){
       + '<td class="cm-c cm-acc">'
         + '<button class="cm-mini" onclick="IND.comisionesVer(' + (+f.id) + ')"'
         + (nCambios ? ' title="' + nCambios + (nCambios === 1 ? ' corrección' : ' correcciones') + ' a mano"' : '')
-        + '>Ampliar' + (nCambios ? ' <span class="cm-editado">&#9998;</span>' : '') + '</button>'
+        + '>Ver' + (nCambios ? ' <span class="cm-editado">&#9998;</span>' : '') + '</button>'
         + '<button class="cm-mini cm-clip" onclick="IND.comisionesComprobantes(' + (+f.id) + ')" '
         + 'title="Comprobantes de este renglón">&#128206;'
         + (nAdj ? ' ' + nAdj : '') + '</button></td>'
@@ -11911,7 +11911,7 @@ var CM_EDITABLES = [
  * La tabla muestra diez columnas; la fila tiene treinta campos. Antes el único
  * acceso al resto era el botón «Corregir», que abría directamente el
  * formulario: prometía menos de lo que hacía y te dejaba parado adentro de una
- * pantalla de edición cuando lo único que querías era mirar. Ahora «Ampliar»
+ * pantalla de edición cuando lo único que querías era mirar. Ahora «Ver»
  * abre esto, que no edita nada, y desde acá se entra a editar o a los
  * comprobantes. */
 function cmVer(etiq, valor, clase){
@@ -12689,7 +12689,7 @@ async function cmSpSubir(parentId, file, nombre){
 
 /* ---------------- El panel ---------------- */
 /* `desdeDetalle` dice a dónde vuelve el botón Volver: si se entró por el clip
-   de la tabla vuelve a la tabla, y si se entró desde «Ampliar» vuelve al
+   de la tabla vuelve a la tabla, y si se entró desde «Ver» vuelve al
    detalle. Sin esto, volver te deja en una pantalla que nunca abriste. */
 function comisionesComprobantes(id, desdeDetalle){
   var f = CM.filas.filter(function(x){ return x.id === id; })[0];
