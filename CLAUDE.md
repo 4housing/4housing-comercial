@@ -179,6 +179,35 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
     284 lugares. Pegado en el mismo scope, ganaba la última declaración y el CRM
     quedaba con **XSS almacenado en esos 284 puntos**. Lo mismo con `doLogin`,
     que habría reemplazado el login de Microsoft. **Nunca sacar el IIFE.**
+  - **El `esc()` de adentro del IIFE ahora escapa `& < > " '`** (arreglado el
+    1/12/2026). Hasta entonces escapaba **solo la comilla doble**: alcanzaba
+    para los `value="…"` de los formularios de la ficha, que es para lo único
+    que se usaba, pero no para texto HTML, y como tapa al `esc()` bueno del CRM
+    (línea 2573) cualquier código nuevo que lo usara creyendo que protegía
+    quedaba expuesto. Una auditoría de las ~4.000 líneas del IIFE encontró
+    **326 puntos donde llega un dato a HTML, 81 explotables**: la pestaña DTM,
+    la lista y la ficha de stock con sus cuatro formularios, el chat, las
+    notificaciones, los chips de filtro, la auditoría y las cuatro tablas de
+    clientes. Era XSS almacenado real: los datos salen de los Excels de Tango,
+    y una descripción con `<img src=x onerror=…>` se disparaba sola al entrar.
+    - **`escJs()` es para los valores que van adentro de un `onclick`**, que
+      son DOS contextos anidados: el navegador decodifica las entidades del
+      atributo **primero** y recién después parsea lo que queda como JS. Es
+      `esc(JSON.stringify(String(v)))`: JSON.stringify arma el literal JS
+      completo y `esc()` lo vuelve seguro como atributo. **Se usa sin comillas
+      alrededor**: `onclick="IND.abrirFicha(${escJs(x.serie)})"`. El patrón
+      viejo (`'${x.serie.replace(/'/g,"\\'")}'`) escapaba la comilla simple y
+      dejaba pasar la doble, que cierra el atributo.
+    - En `abrirFicha` el escapado va **adentro del helper `f()`**, que arma
+      catorce campos: así no hay forma de agregar uno nuevo y olvidarse.
+    - Lo que NO se escapa y está bien: los callbacks de tooltip de Chart.js
+      (van a canvas, no a HTML), los `alert()`, y los strings que se arman
+      para guardar en la base y se escapan recién al renderizarlos.
+    - **La prueba está en `scratchpad/xss/probe.mjs`**: envenena TODAS las
+      tablas con tres cargas (una por contexto: texto, atributo y JS adentro
+      del atributo), recorre la vista entera y después pregunta si alguna
+      prendió. Se verificó que sirve reintroduciendo el bug a propósito en una
+      línea: falla al instante.
   - **Todo el CSS está scopeado bajo `#view-indicadores`** (7 clases chocaban:
     `.badge .field .kpi-grid .kpi-label .kpi-sub .kpi-value .topbar`).
   - **Bloque "Blindaje" al final de ese CSS:** el scope protege al CRM de
@@ -544,6 +573,45 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
     datos). El proveedor también, mientras el export de compras siga trayendo el
     26,7 % del costo. Toda corrección queda firmada con el mail del JWT en
     `ind_comisiones_cambios`, con el valor anterior.
+  - **Los comprobantes van a SharePoint, no a la base.** Cada mes se suben los
+    papeles que respaldan la liquidación: factura de venta, presupuesto del
+    proveedor, orden de compra del cliente, factura del proveedor, orden de
+    compra nuestra y remito. Ninguno es obligatorio. El archivo queda en la
+    carpeta de comisiones de DTM en GerenciaComercial2, en una **subcarpeta por
+    mes**, y en `ind_comisiones_adjuntos` queda el link.
+    - **Se adjunta al NÚMERO del comprobante, no a la fila.** La factura
+      00005-00007807 de octubre es una sola y cubre cuatro contenedores:
+      colgada de `servicio_id` habría que subirla cuatro veces. Colgada del
+      número se sube una vez y aparece sola en los cuatro renglones. La
+      contracara es que quitarla la saca de los cuatro, que es lo correcto
+      porque es un solo papel. `referencia_k` es una columna **generada**
+      (`upper(btrim(...))`) y el JS normaliza igual con `cmRefK()`: si las dos
+      se desincronizan, el adjunto se guarda contra una clave y se busca contra
+      otra, y no aparece nunca.
+    - **No se agregó ninguna columna** (pedido de Ignacio): los números que ya
+      estaban —Presup. y Factura— se vuelven links cuando tienen archivo, y el
+      botón del clip al lado de «Corregir» abre el panel con los seis tipos.
+      Los tres tipos que no tenían columna (`factura_proveedor`, `oc_4c`,
+      `remito`) se habilitaron en `CM_EDITABLES`: sin número no hay dónde
+      colgar el archivo.
+    - **OJO CON LAS GLOBALES DE SHAREPOINT.** El bloque de Ventas cachea la
+      carpeta madre en `_spDrive` y `_spItem`, y `_spUpload`/`_spChildren`/
+      `_spSubcarpeta` leen `_spDrive` de ahí. Pisarlas haría que las carpetas
+      de las cotizaciones de Ventas fallen o escriban en el lugar equivocado —
+      el mismo pozo que `_spTok` con los scopes del calendario. Por eso este
+      bloque **no usa `_spCarpetaMadre()` ni `_spUpload()`**: cachea en `CM_SP`,
+      que es propio, y sus funciones reciben el drive explícito. De lo
+      compartido reusa solo lo que no tiene estado (`_spToken`, `_spFetch`,
+      `_spEncodeShare`, `_spSan`). **Hay una prueba que lo verifica.**
+    - **Primero sube a SharePoint y recién después registra en la base.** Al
+      revés quedaría una fila apuntando a un archivo que no existe, que es peor
+      que un archivo suelto en SharePoint, que al menos se ve.
+    - El `web_url` se valida con `cmUrlSegura()` antes de ponerlo en un `href`:
+      un href es un sink de ejecución (`javascript:`) y no tiene sentido cerrar
+      un XSS en esta vista para abrir otro acá.
+    - La baja es **lógica y firmada**; el archivo no se borra de SharePoint.
+    - Si la migración de adjuntos todavía no se corrió, la lista queda vacía y
+      la liquidación se dibuja igual: no depende de ellos.
   - **Octubre 2026 se cargó por SQL como mes semilla** (20 servicios,
     $ 3.089.353,59, que es la celda AD24 de esa hoja). De noviembre en adelante
     entra por el botón.
@@ -610,20 +678,6 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
   revés. Los mismos dos importes, intercambiados entre los mismos dos
   contenedores.
 
-- **XSS almacenado en la pestaña DTM y en la lista de Stock de Indicadores**
-  (encontrado el 30/11/2026, es anterior a las features de este año y no lo
-  introdujo ninguna de ellas). `renderDTM()` (`index.html:8905`) escribe
-  `${r.serie}` y `${r.desc}` dentro de `innerHTML` **sin escapar nada** — ni
-  siquiera el `esc()` débil del IIFE — y `renderStockLista()`
-  (`index.html:9834-9839`) hace lo mismo con `serie`, `if_codigo`, `tipologia`,
-  `ubicacion` y `cliente`. Esos valores vienen del Excel de Tango, así que
-  cualquiera que pueda meter una fila en ese archivo ejecuta JavaScript en el
-  navegador de todo el que abra Indicadores. Comprobado en el navegador: una
-  descripción con `<img src=x onerror=…>` dispara sola al entrar a la vista.
-  El arreglo es envolver esos valores en el `esc()` **bueno** del CRM (el que
-  escapa `& < > "`), que está fuera del IIFE: adentro hay que pasarle una
-  función propia, como hacen `rcEsc()` y `cmEsc()`. Es código compartido, así
-  que va como PR propio y chico, no colgado de otra feature.
 - `COD_GVA23` de Victoria López Aybar en Tango: falta dar de alta como vendedora.
 - Config `lista_precios_dolar_billete`: falta completar el número de lista de Tango.
 - **Diferencias entre el Excel del técnico de reefers y la base** (salieron de

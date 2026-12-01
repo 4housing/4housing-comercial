@@ -758,6 +758,26 @@ textarea.inp{resize:vertical;min-height:60px;}
 #view-indicadores .cm-editor-n{font-size:11.5px;color:var(--gray-500);margin:4px 0 14px;line-height:1.5}
 #view-indicadores .cm-campos-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
 #view-indicadores .cm-editor-acc{display:flex;gap:8px;justify-content:flex-end;margin:18px 0 6px}
+#view-indicadores .cm-tabla .cm-acc{white-space:nowrap}
+#view-indicadores .cm-tabla .cm-acc .cm-mini+.cm-mini{margin-left:4px}
+#view-indicadores .cm-clip{padding:2px 6px}
+#view-indicadores .cm-doc{color:#2e7d32;font-weight:600;text-decoration:none;border-bottom:1px dotted #2e7d32}
+#view-indicadores .cm-doc:hover{border-bottom-style:solid}
+#view-indicadores .cm-cmp-lista{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:4px}
+#view-indicadores .cm-cmp{border:1px solid var(--gray-200);border-radius:9px;padding:10px 12px;min-width:0}
+#view-indicadores .cm-cmp-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px}
+#view-indicadores .cm-cmp-t{font-size:12px;font-weight:600;color:var(--gray-800)}
+#view-indicadores .cm-cmp-n{font-size:10px;color:var(--gray-400)}
+#view-indicadores .cm-cmp-ref{font-size:11.5px;color:var(--gray-600,#666);margin-top:3px;word-break:break-word}
+#view-indicadores .cm-cmp-falta{font-size:11px;color:#8A6D1F;background:#FCF4E6;border-radius:6px;padding:6px 8px;margin-top:6px;line-height:1.45}
+#view-indicadores .cm-cmp-arch{list-style:none;margin:8px 0 0;padding:0}
+#view-indicadores .cm-cmp-arch li{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:11.5px;
+  padding:4px 0;border-top:1px solid var(--gray-100,#f1f1f1);min-width:0}
+#view-indicadores .cm-cmp-arch a{color:#2e7d32;font-weight:600;word-break:break-all;min-width:0}
+#view-indicadores .cm-cmp-m{font-size:10px;color:var(--gray-400);flex:1;min-width:0;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#view-indicadores .cm-cmp-sub{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+#view-indicadores .cm-cmp-sub input[type=file]{font-size:11px;max-width:100%;min-width:0;flex:1}
 #view-indicadores .cm-imp-paso{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-top:2px}
 #view-indicadores .cm-imp-paso .cm-campo{min-width:0}
 #view-indicadores .cm-imp-paso input[type=file]{font-size:11.5px;max-width:100%}
@@ -11643,7 +11663,8 @@ var CM_MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio',
                 'Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 
 var CM = { puede:false, cargado:false, cargando:false, error:'',
-           periodo:null, periodos:[], filas:[], resumen:null, cambios:[], editando:null };
+           periodo:null, periodos:[], filas:[], resumen:null, cambios:[], editando:null,
+           adjuntos:[], comprobando:null };
 
 /* El escaper propio. Ver el comentario de arriba: no es cosmético. */
 function cmEsc(s){
@@ -11720,7 +11741,11 @@ async function cmCargar(periodo){
                          .in('servicio_id', ids).order('cambiado_en', {ascending:false});
         CM.cambios = (rc && !rc.error && rc.data) ? rc.data : [];
       } else CM.cambios = [];
-    } else { CM.filas = []; CM.cambios = []; }
+      // Los comprobantes del mes. Si la migración de adjuntos todavía no se
+      // corrió, `cmCargarAdjuntos` deja la lista vacía y la pantalla se dibuja
+      // igual: la liquidación no depende de ellos.
+      await cmCargarAdjuntos(CM.periodo);
+    } else { CM.filas = []; CM.cambios = []; CM.adjuntos = []; }
     CM.cargado = true;
   }catch(e){
     CM.error = (e && (e.message || e.hint || e.code)) ? String(e.message || e.hint || e.code) : 'no se pudo leer';
@@ -11797,6 +11822,7 @@ function cmPintar(){
 
   var filas = CM.filas.map(function(f){
     var nCambios = CM.cambios.filter(function(x){ return x.servicio_id === f.id; }).length;
+    var nAdj = cmAdjuntosDeFila(f).length;
     return '<tr' + (f.sin_margen ? ' class="cm-sinmargen"' : '') + '>'
       + '<td class="cm-serie">' + cmEsc(f.serie) + '</td>'
       + '<td>' + cmEsc(f.descripcion || '') + '</td>'
@@ -11807,10 +11833,14 @@ function cmPintar(){
       + '<td class="cm-r cm-com">' + cmPlata(+f.comision)
         + (f.sin_margen ? ' <span class="cm-nota">sin margen</span>' : '') + '</td>'
       + '<td class="cm-c">' + (f.fecha_servicio ? cmFechaDMY(f.fecha_servicio) : '<span class="cm-falta">falta</span>') + '</td>'
-      + '<td class="cm-c">' + (f.presupuesto ? cmEsc(f.presupuesto) : '<span class="cm-falta">falta</span>') + '</td>'
-      + '<td class="cm-c">' + cmEsc(f.num_factura || '') + '</td>'
-      + '<td class="cm-c"><button class="cm-mini" onclick="IND.comisionesEditar(' + (+f.id) + ')">Corregir'
-        + (nCambios ? ' (' + nCambios + ')' : '') + '</button></td>'
+      + '<td class="cm-c">' + cmCeldaComprob(f, 'presupuesto', 'presupuesto', true) + '</td>'
+      + '<td class="cm-c">' + cmCeldaComprob(f, 'factura_venta', 'num_factura', false) + '</td>'
+      + '<td class="cm-c cm-acc">'
+        + '<button class="cm-mini" onclick="IND.comisionesEditar(' + (+f.id) + ')">Corregir'
+        + (nCambios ? ' (' + nCambios + ')' : '') + '</button>'
+        + '<button class="cm-mini cm-clip" onclick="IND.comisionesComprobantes(' + (+f.id) + ')" '
+        + 'title="Comprobantes de este renglón">&#128206;'
+        + (nAdj ? ' ' + nAdj : '') + '</button></td>'
       + '</tr>';
   }).join('');
 
@@ -11851,6 +11881,12 @@ var CM_EDITABLES = [
   { campo:'nro_orden',         etiq:'Nro Orden',          tipo:'text' },
   { campo:'num_factura',       etiq:'Nro de factura',     tipo:'text' },
   { campo:'fecha_facturacion', etiq:'Fecha de factura',   tipo:'date' },
+  // Los tres de abajo salen de la banda verde del Excel y hasta ahora estaban
+  // siempre vacíos. Se habilitan porque cada comprobante se adjunta contra su
+  // número: sin número no hay dónde colgar el archivo.
+  { campo:'factura_proveedor', etiq:'Factura del proveedor', tipo:'text' },
+  { campo:'oc_4c',             etiq:'Orden de compra nuestra', tipo:'text' },
+  { campo:'remito',            etiq:'Remito',             tipo:'text' },
   { campo:'comentarios',       etiq:'Comentarios',        tipo:'text' }
 ];
 
@@ -11888,7 +11924,7 @@ function comisionesEditar(id){
     + '<button class="cm-btn" id="cm-guardar" onclick="IND.comisionesGuardar(' + (+id) + ')">Guardar</button>'
     + '</div></div>';
 }
-function comisionesVolver(){ CM.editando = null; cmPintar(); }
+function comisionesVolver(){ CM.editando = null; CM.comprobando = null; cmPintar(); }
 
 async function comisionesGuardar(id){
   var f = CM.filas.filter(function(x){ return x.id === id; })[0];
@@ -12369,6 +12405,274 @@ async function comisionesImportConfirmar(){
   }
 }
 
+/* ---------------- Los comprobantes ----------------
+ * Cada mes se suben los papeles que respaldan la liquidación: la factura de
+ * venta, el presupuesto del proveedor, la orden de compra del cliente, la
+ * factura del proveedor, nuestra orden de compra y el remito. Ninguno es
+ * obligatorio.
+ *
+ * EL ARCHIVO VA A SHAREPOINT, no a la base. Queda en la carpeta de
+ * GerenciaComercial2, donde el equipo ya trabaja, y se puede abrir desde Teams
+ * o el Explorador sin pasar por el CRM. En `ind_comisiones_adjuntos` queda el
+ * link y a qué comprobante corresponde.
+ *
+ * SE ADJUNTA AL NÚMERO DE COMPROBANTE, NO A LA FILA. Una factura cubre varios
+ * renglones: la 00005-00007807 de octubre es una sola y cubre cuatro
+ * contenedores. Colgada de la fila habría que subirla cuatro veces. Colgada
+ * del número se sube una vez y aparece sola en los cuatro renglones, porque la
+ * pantalla la busca por el número que la fila ya tiene. La contracara es que
+ * quitarla la saca de las cuatro: es lo correcto, es un solo papel.
+ *
+ * ================= OJO CON LAS GLOBALES DE SHAREPOINT =================
+ * El bloque de SharePoint de Ventas cachea la carpeta madre en las globales
+ * `_spDrive` y `_spItem`, y `_spUpload`/`_spChildren`/`_spSubcarpeta` leen
+ * `_spDrive` de ahí. Si este bloque las pisara con nuestra carpeta, las
+ * carpetas de las cotizaciones de Ventas empezarían a fallar o, peor, a
+ * escribir en el lugar equivocado. Es el mismo pozo que el de `_spTok` con
+ * los scopes del calendario, ya documentado.
+ *
+ * Por eso acá NO se usa `_spCarpetaMadre()` ni `_spUpload()`: se cachea en
+ * `CM_SP`, que es propio, y las dos funciones de abajo reciben el drive
+ * explícito. De lo compartido se reusa solo lo que no tiene estado:
+ * `_spToken`, `_spFetch`, `_spEncodeShare` y `_spSan`.
+ * ====================================================================== */
+
+var CM_SP = {
+  // Carpeta de comprobantes de comisiones de DTM (link que pasó Ignacio).
+  link:'https://4housing22.sharepoint.com/:f:/s/GerenciaComercial2/cgqmya3DNMh4Q6JCOXDau3X-EgUDiFYp8WmQ8JKOcxF08ZY-LA',
+  drive:null, item:null
+};
+
+/* Los seis tipos, cada uno atado a la columna que ya tiene su número. */
+var CM_COMPROB = [
+  { tipo:'factura_venta',     campo:'num_factura',       etiq:'Factura de venta',           nota:'la que le hacemos al cliente' },
+  { tipo:'presupuesto',       campo:'presupuesto',       etiq:'Presupuesto del proveedor',  nota:'el costo' },
+  { tipo:'oc_cliente',        campo:'nro_orden',         etiq:'Orden de compra del cliente',nota:'' },
+  { tipo:'factura_proveedor', campo:'factura_proveedor', etiq:'Factura del proveedor',      nota:'con la que nos cobra' },
+  { tipo:'oc_4c',             campo:'oc_4c',             etiq:'Orden de compra nuestra',    nota:'' },
+  { tipo:'remito',            campo:'remito',            etiq:'Remito',                     nota:'' }
+];
+
+/* MISMA normalización que la columna generada `referencia_k` del SQL
+   (upper(btrim(...))). Si las dos no coinciden, el adjunto se guarda contra
+   una clave y se busca contra otra, y no aparece nunca. */
+function cmRefK(v){ return String(v == null ? '' : v).trim().toUpperCase(); }
+
+function cmAdjuntosDe(tipo, referencia){
+  var k = cmRefK(referencia);
+  if(!k) return [];
+  return (CM.adjuntos || []).filter(function(a){
+    return a.tipo === tipo && cmRefK(a.referencia) === k;
+  });
+}
+function cmAdjuntosDeFila(f){
+  var out = [];
+  CM_COMPROB.forEach(function(c){ out = out.concat(cmAdjuntosDe(c.tipo, f[c.campo])); });
+  return out;
+}
+
+/* El link sale de la respuesta de Graph, así que debería ser siempre https.
+   Se valida igual: un `href` es un sink de ejecución (javascript:) y acabamos
+   de cerrar un XSS en esta misma vista como para abrir otro acá. */
+function cmUrlSegura(u){ return /^https:\/\//i.test(String(u || '')) ? String(u) : '#'; }
+
+/* La celda de la tabla. Si el comprobante tiene UN archivo, el número se
+   vuelve un link que lo abre directo; si tiene varios, abre el panel para
+   elegir; si no tiene ninguno, queda como estaba. No se agrega ninguna
+   columna: el número que ya estaba ahí es el que se vuelve clickeable. */
+function cmCeldaComprob(f, tipo, campo, marcarFalta){
+  var v = f[campo];
+  if(!v) return marcarFalta ? '<span class="cm-falta">falta</span>' : '';
+  var a = cmAdjuntosDe(tipo, v);
+  if(!a.length) return cmEsc(v);
+  if(a.length === 1){
+    return '<a class="cm-doc" href="' + cmEsc(cmUrlSegura(a[0].web_url)) + '" target="_blank" rel="noopener"'
+         + ' title="Abrir ' + cmEsc(a[0].nombre) + '">' + cmEsc(v) + '</a>';
+  }
+  return '<a class="cm-doc" href="#" onclick="IND.comisionesComprobantes(' + (+f.id) + ');return false"'
+       + ' title="' + a.length + ' archivos">' + cmEsc(v) + ' (' + a.length + ')</a>';
+}
+
+/* ---------------- SharePoint, con el drive explícito ---------------- */
+async function cmSpRaiz(){
+  if(CM_SP.drive && CM_SP.item) return CM_SP;
+  var r = await _spFetch('/shares/' + _spEncodeShare(CM_SP.link) + '/driveItem?$select=id,parentReference,name');
+  var j = await r.json();
+  if(!r.ok) throw new Error('No pude abrir la carpeta de SharePoint (' + r.status + ').');
+  CM_SP.item = j.id;
+  CM_SP.drive = j.parentReference && j.parentReference.driveId;
+  if(!CM_SP.drive) throw new Error('No pude resolver el drive de SharePoint.');
+  return CM_SP;   // NO se tocan _spDrive ni _spItem: son de Ventas.
+}
+async function cmSpSubcarpeta(parentId, nombre){
+  var lr = await _spFetch('/drives/' + CM_SP.drive + '/items/' + parentId + '/children?$select=id,name&$top=999');
+  var lj = await lr.json();
+  if(!lr.ok) throw new Error('No pude listar la carpeta (' + lr.status + ').');
+  var hay = (lj.value || []).filter(function(x){ return x.name === nombre; })[0];
+  if(hay) return hay;
+  var cr = await _spFetch('/drives/' + CM_SP.drive + '/items/' + parentId + '/children',
+    { method:'POST', body: JSON.stringify({ name:nombre, folder:{}, '@microsoft.graph.conflictBehavior':'fail' }) });
+  var cj = await cr.json();
+  if(!cr.ok) throw new Error('No pude crear la carpeta "' + nombre + '" (' + cr.status + ').');
+  return cj;
+}
+/* PUT directo si el archivo es chico; sesión en chunks si es grande. Los
+   chunks tienen que ser múltiplos de 320 KiB salvo el último. */
+async function cmSpSubir(parentId, file, nombre){
+  var t = await _spToken(true);
+  var dest = '/drives/' + CM_SP.drive + '/items/' + parentId + ':/' + encodeURIComponent(nombre) + ':';
+  if(file.size <= 4 * 1024 * 1024){
+    var r = await fetch('https://graph.microsoft.com/v1.0' + dest + '/content',
+      { method:'PUT', headers:{ 'Authorization':'Bearer ' + t, 'Content-Type':'application/octet-stream' }, body:file });
+    if(!r.ok) throw new Error('No se pudo subir "' + file.name + '" (' + r.status + ').');
+    return await r.json();
+  }
+  var sr = await fetch('https://graph.microsoft.com/v1.0' + dest + '/createUploadSession',
+    { method:'POST', headers:{ 'Authorization':'Bearer ' + t, 'Content-Type':'application/json' },
+      body: JSON.stringify({ item:{ '@microsoft.graph.conflictBehavior':'replace' } }) });
+  var sj = await sr.json();
+  if(!sr.ok) throw new Error('No pude iniciar la carga de "' + file.name + '" (' + sr.status + ').');
+  var url = sj.uploadUrl, CH = 5 * 1024 * 1024, start = 0;
+  while(start < file.size){
+    var end = Math.min(start + CH, file.size);
+    var cr = await fetch(url, { method:'PUT',
+      headers:{ 'Content-Range':'bytes ' + start + '-' + (end - 1) + '/' + file.size },
+      body: file.slice(start, end) });
+    if(cr.status === 200 || cr.status === 201) return await cr.json();
+    if(cr.status !== 202) throw new Error('Falló la carga de "' + file.name + '" (' + cr.status + ').');
+    start = end;
+  }
+}
+
+/* ---------------- El panel ---------------- */
+function comisionesComprobantes(id){
+  var f = CM.filas.filter(function(x){ return x.id === id; })[0];
+  if(!f) return;
+  CM.comprobando = id;
+  cmPintarComprob('');
+}
+
+function cmPintarComprob(aviso){
+  var f = CM.filas.filter(function(x){ return x.id === CM.comprobando; })[0];
+  var c = document.getElementById('cm-cuerpo');
+  if(!f || !c) return;
+
+  var h = '<div class="cm-editor">'
+    + '<div class="cm-editor-t">Comprobantes · ' + cmEsc(f.serie) + '</div>'
+    + '<div class="cm-editor-n">' + cmEsc(f.descripcion || '') + '<br>'
+    + 'Los archivos se guardan en <strong>SharePoint</strong>, en la carpeta de comisiones de DTM. '
+    + 'Cada uno se adjunta al <strong>número del comprobante</strong>, no a este renglón: si otra fila '
+    + 'del mes comparte el mismo número, lo va a ver también. Ninguno es obligatorio.</div>';
+
+  if(aviso) h += '<div class="cm-aviso cm-aviso-ambar">' + cmEsc(aviso) + '</div>';
+
+  h += '<div class="cm-cmp-lista">' + CM_COMPROB.map(function(t){
+    var ref = f[t.campo];
+    var arch = cmAdjuntosDe(t.tipo, ref);
+    var s = '<div class="cm-cmp"><div class="cm-cmp-h"><span class="cm-cmp-t">' + cmEsc(t.etiq) + '</span>'
+      + (t.nota ? '<span class="cm-cmp-n">' + cmEsc(t.nota) + '</span>' : '') + '</div>';
+    if(!ref){
+      s += '<div class="cm-cmp-falta">Falta el número. Cargalo desde «Corregir» y después volvé acá: '
+         + 'el archivo se guarda contra ese número.</div></div>';
+      return s;
+    }
+    s += '<div class="cm-cmp-ref">N° <strong>' + cmEsc(ref) + '</strong></div>';
+    if(arch.length){
+      s += '<ul class="cm-cmp-arch">' + arch.map(function(a){
+        // El mail entero parte feo en una columna angosta: se muestra la parte
+        // de antes del arroba y el completo queda en el title.
+        var quien = String(a.subido_por || '').split('@')[0];
+        return '<li><a href="' + cmEsc(cmUrlSegura(a.web_url)) + '" target="_blank" rel="noopener">'
+             + cmEsc(a.nombre) + '</a>'
+             + '<span class="cm-cmp-m" title="' + cmEsc(a.subido_por) + '">'
+             + cmEsc(cmFechaDMY(a.subido_en)) + ' · ' + cmEsc(quien) + '</span>'
+             + '<button class="cm-mini" onclick="IND.comisionesQuitarAdjunto(' + (+a.id) + ')">Quitar</button></li>';
+      }).join('') + '</ul>';
+    }
+    s += '<div class="cm-cmp-sub"><input type="file" id="cmAdj-' + cmEsc(t.tipo) + '">'
+      +  '<button class="cm-btn-sec" onclick="IND.comisionesSubirAdjunto(' + cmEsc(JSON.stringify(t.tipo)) + ')">Subir</button></div>';
+    return s + '</div>';
+  }).join('') + '</div>';
+
+  h += '<div class="cm-editor-acc">'
+    + '<button class="cm-btn-sec" onclick="IND.comisionesVolver()">Volver</button></div></div>';
+  c.innerHTML = h;
+}
+
+async function comisionesSubirAdjunto(tipo){
+  var t = CM_COMPROB.filter(function(x){ return x.tipo === tipo; })[0];
+  var f = CM.filas.filter(function(x){ return x.id === CM.comprobando; })[0];
+  if(!t || !f) return;
+  var input = document.getElementById('cmAdj-' + tipo);
+  if(!input || !input.files || !input.files.length){ cmPintarComprob('Elegí un archivo primero.'); return; }
+  var file = input.files[0];
+  var ref = f[t.campo];
+  var usuario = cmUsuario();
+  if(!usuario){ cmPintarComprob('No pude identificar tu usuario.'); return; }
+
+  // Mismo nombre ya subido a ESTE comprobante: lo frena acá para no dejar un
+  // archivo huérfano en SharePoint cuando el índice único de la base rebote.
+  if(cmAdjuntosDe(tipo, ref).some(function(a){ return a.nombre === _spSan(file.name); })){
+    cmPintarComprob('Ya hay un archivo con ese nombre en este comprobante. Cambiale el nombre o quitá el que está.');
+    return;
+  }
+
+  cmPintarComprob('Conectando con SharePoint y subiendo «' + file.name + '»…');
+  try{
+    await cmSpRaiz();
+    var carpetaMes = await cmSpSubcarpeta(CM_SP.item, f.periodo);
+    var nombre = (_spSan(file.name).replace(/^-+|-+$/g, '') || 'archivo');
+    var item = await cmSpSubir(carpetaMes.id, file, nombre);
+
+    // El archivo YA está arriba: recién ahora se registra. Al revés quedaría
+    // una fila apuntando a un archivo que no existe, que es peor que un
+    // archivo suelto en SharePoint, que al menos se ve.
+    var r = await sb.from('ind_comisiones_adjuntos').insert({
+      periodo:f.periodo, tipo:tipo, referencia:String(ref), nombre:item.name || nombre,
+      web_url:item.webUrl, drive_id:CM_SP.drive, item_id:item.id,
+      tamano:item.size || file.size, subido_por:usuario
+    });
+    if(r.error) throw r.error;
+    await cmCargarAdjuntos(f.periodo);
+    cmPintarComprob('');
+    try{ toast('Comprobante subido.'); }catch(_){}
+  }catch(e){
+    cmPintarComprob('No se pudo subir: ' + ((e && e.message) || e));
+  }
+}
+
+async function comisionesQuitarAdjunto(idAdj){
+  var a = (CM.adjuntos || []).filter(function(x){ return x.id === idAdj; })[0];
+  if(!a) return;
+  var usuario = cmUsuario();
+  if(!usuario){ cmPintarComprob('No pude identificar tu usuario.'); return; }
+  var n = CM.filas.filter(function(f){
+    return CM_COMPROB.some(function(t){ return t.tipo === a.tipo && cmRefK(f[t.campo]) === cmRefK(a.referencia); });
+  }).length;
+  if(!confirm('Quitar «' + a.nombre + '» de la liquidación.\n\n'
+      + 'Está adjunto al comprobante ' + a.referencia + ', así que desaparece de ' + n + ' renglón(es) del mes.\n'
+      + 'El archivo NO se borra de SharePoint: queda ahí.')) return;
+  try{
+    // Baja lógica firmada: el RLS exige que `baja_por` sea el mail del JWT.
+    var r = await sb.from('ind_comisiones_adjuntos')
+      .update({ activo:false, baja_motivo:'quitado desde la liquidación', baja_por:usuario, baja_en:new Date().toISOString() })
+      .eq('id', idAdj);
+    if(r.error) throw r.error;
+    await cmCargarAdjuntos(a.periodo);
+    cmPintarComprob('');
+  }catch(e){
+    cmPintarComprob('No se pudo quitar: ' + ((e && e.message) || e));
+  }
+}
+
+async function cmCargarAdjuntos(periodo){
+  try{
+    var r = await sb.from('ind_comisiones_adjuntos').select('*')
+                    .eq('periodo', periodo).eq('activo', true).order('subido_en', {ascending:true});
+    CM.adjuntos = (r && !r.error && r.data) ? r.data : [];
+  }catch(_){ CM.adjuntos = []; }
+}
+
 /* ---------------- El Excel ----------------
  * Reproduce la hoja mensual del Excel C_IMSM_DTM: las tres bandas de color del
  * encabezado, los formatos de moneda, los anchos de columna y la cadena de
@@ -12583,6 +12887,9 @@ window.IND = {
     comisionesImportPdfs: comisionesImportPdfs,
     comisionesImportConfirmar: comisionesImportConfirmar,
     comisionesImportCancelar: comisionesImportCancelar,
+    comisionesComprobantes: comisionesComprobantes,
+    comisionesSubirAdjunto: comisionesSubirAdjunto,
+    comisionesQuitarAdjunto: comisionesQuitarAdjunto,
     comisionesExcel: comisionesExcel,
     showTab: showTab,
     toggleDetalle: toggleDetalle,
