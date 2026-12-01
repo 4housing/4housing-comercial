@@ -758,6 +758,22 @@ textarea.inp{resize:vertical;min-height:60px;}
 #view-indicadores .cm-editor-n{font-size:11.5px;color:var(--gray-500);margin:4px 0 14px;line-height:1.5}
 #view-indicadores .cm-campos-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
 #view-indicadores .cm-editor-acc{display:flex;gap:8px;justify-content:flex-end;margin:18px 0 6px}
+#view-indicadores .cm-editado{color:#c08a2a;font-size:10px}
+#view-indicadores .cm-resumen{display:flex;flex-wrap:wrap;gap:16px;align-items:baseline;
+  font-size:12px;color:var(--gray-500);margin:6px 0 16px}
+#view-indicadores .cm-resumen strong{color:var(--gray-800)}
+#view-indicadores .cm-resumen .cm-resumen-com strong{color:#2e7d32;font-size:15px}
+#view-indicadores .cm-grupo{margin-bottom:16px}
+#view-indicadores .cm-grupo-t{font-size:10px;text-transform:uppercase;letter-spacing:.04em;
+  color:var(--gray-500);border-bottom:1px solid var(--gray-200);padding-bottom:4px;margin-bottom:9px}
+#view-indicadores .cm-flds{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px 16px}
+#view-indicadores .cm-fld{display:flex;flex-direction:column;gap:1px;min-width:0}
+#view-indicadores .cm-fld-k{font-size:10px;color:var(--gray-400)}
+#view-indicadores .cm-fld-v{font-size:12.5px;color:var(--gray-800);word-break:break-word}
+#view-indicadores .cm-fld-vacio{color:var(--gray-300,#ccc)}
+#view-indicadores .cm-coment{font-size:12.5px;color:var(--gray-700,#555);line-height:1.5;word-break:break-word}
+#view-indicadores .cm-origen{font-size:10.5px;color:var(--gray-400);border-top:1px solid var(--gray-200);
+  padding-top:9px;margin-top:4px}
 #view-indicadores .cm-tabla .cm-acc{white-space:nowrap}
 #view-indicadores .cm-tabla .cm-acc .cm-mini+.cm-mini{margin-left:4px}
 #view-indicadores .cm-clip{padding:2px 6px}
@@ -11664,7 +11680,7 @@ var CM_MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio',
 
 var CM = { puede:false, cargado:false, cargando:false, error:'',
            periodo:null, periodos:[], filas:[], resumen:null, cambios:[], editando:null,
-           adjuntos:[], comprobando:null };
+           adjuntos:[], comprobando:null, viendo:null, cmpVuelveA:null };
 
 /* El escaper propio. Ver el comentario de arriba: no es cosmético. */
 function cmEsc(s){
@@ -11836,8 +11852,9 @@ function cmPintar(){
       + '<td class="cm-c">' + cmCeldaComprob(f, 'presupuesto', 'presupuesto', true) + '</td>'
       + '<td class="cm-c">' + cmCeldaComprob(f, 'factura_venta', 'num_factura', false) + '</td>'
       + '<td class="cm-c cm-acc">'
-        + '<button class="cm-mini" onclick="IND.comisionesEditar(' + (+f.id) + ')">Corregir'
-        + (nCambios ? ' (' + nCambios + ')' : '') + '</button>'
+        + '<button class="cm-mini" onclick="IND.comisionesVer(' + (+f.id) + ')"'
+        + (nCambios ? ' title="' + nCambios + (nCambios === 1 ? ' corrección' : ' correcciones') + ' a mano"' : '')
+        + '>Ampliar' + (nCambios ? ' <span class="cm-editado">&#9998;</span>' : '') + '</button>'
         + '<button class="cm-mini cm-clip" onclick="IND.comisionesComprobantes(' + (+f.id) + ')" '
         + 'title="Comprobantes de este renglón">&#128206;'
         + (nAdj ? ' ' + nAdj : '') + '</button></td>'
@@ -11890,6 +11907,130 @@ var CM_EDITABLES = [
   { campo:'comentarios',       etiq:'Comentarios',        tipo:'text' }
 ];
 
+/* ---------------- El detalle, en modo lectura ----------------
+ * La tabla muestra diez columnas; la fila tiene treinta campos. Antes el único
+ * acceso al resto era el botón «Corregir», que abría directamente el
+ * formulario: prometía menos de lo que hacía y te dejaba parado adentro de una
+ * pantalla de edición cuando lo único que querías era mirar. Ahora «Ampliar»
+ * abre esto, que no edita nada, y desde acá se entra a editar o a los
+ * comprobantes. */
+function cmVer(etiq, valor, clase){
+  var v = (valor === null || valor === undefined || valor === '') ? null : String(valor);
+  return '<div class="cm-fld"><span class="cm-fld-k">' + cmEsc(etiq) + '</span>'
+       + '<span class="cm-fld-v' + (clase ? ' ' + clase : '') + (v ? '' : ' cm-fld-vacio') + '">'
+       + (v ? cmEsc(v) : '—') + '</span></div>';
+}
+
+function comisionesVer(id){
+  var f = CM.filas.filter(function(x){ return x.id === id; })[0];
+  if(!f) return;
+  CM.viendo = id; CM.editando = null; CM.comprobando = null;
+  var hist = CM.cambios.filter(function(x){ return x.servicio_id === id; });
+
+  // Los grupos siguen las tres bandas de color del Excel C_IMSM_DTM, que es
+  // como está acostumbrado a leerlo el que arma la liquidación.
+  var grupos = [
+    { t:'El servicio', campos:[
+      ['Fecha de certificación', cmFechaDMY(f.fecha_certificacion)],
+      ['Fecha del servicio',     cmFechaDMY(f.fecha_servicio)],
+      ['Cliente',                f.cliente],
+      ['Contenedor',             f.serie],
+      ['IF de equipo',           f.if_equipo],
+      ['Tipología',              f.tipologia],
+      ['Servicio',               f.servicio],
+      ['Remito',                 f.remito]
+    ]},
+    { t:'El costo · proveedor', campos:[
+      ['Costo',                  cmPlata(+f.costo)],
+      ['Proveedor',              f.proveedor],
+      ['Presupuesto',            f.presupuesto],
+      ['Factura del proveedor',  f.factura_proveedor],
+      ['Fecha de esa factura',   cmFechaDMY(f.fecha_fac)],
+      ['Orden de compra nuestra',f.oc_4c],
+      ['Vencimiento',            f.vto_factura],
+      ['Estado',                 f.estado]
+    ]},
+    { t:'La facturación · cliente', campos:[
+      ['Mes de certificación',   f.mes_cert],
+      ['Fecha de facturación',   cmFechaDMY(f.fecha_facturacion)],
+      ['Pedido',                 f.pedido],
+      ['Nro de orden',           f.nro_orden],
+      ['Nro de factura',         f.num_factura],
+      ['Facturado',              cmPlata(+f.facturado)]
+    ]}
+  ];
+
+  var h = '<div class="cm-editor">'
+    + '<div class="cm-editor-t">' + cmEsc(f.serie) + ' · ' + cmEsc(f.descripcion || '') + '</div>'
+    + '<div class="cm-resumen">'
+    +   '<span>Costo <strong>' + cmPlata(+f.costo) + '</strong></span>'
+    +   '<span>Facturado <strong>' + cmPlata(+f.facturado) + '</strong></span>'
+    +   '<span>Markup <strong>' + cmPct(f.markup) + '</strong></span>'
+    +   '<span class="cm-resumen-com">Comisión <strong>' + cmPlata(+f.comision) + '</strong></span>'
+    +   (f.sin_margen ? '<span class="cm-nota">sin margen: el facturado no cubre el costo más el recargo</span>' : '')
+    + '</div>';
+
+  h += grupos.map(function(g){
+    return '<div class="cm-grupo"><div class="cm-grupo-t">' + cmEsc(g.t) + '</div>'
+         + '<div class="cm-flds">' + g.campos.map(function(c){ return cmVer(c[0], c[1]); }).join('') + '</div></div>';
+  }).join('');
+
+  if(f.comentarios){
+    h += '<div class="cm-grupo"><div class="cm-grupo-t">Comentarios</div>'
+       + '<div class="cm-coment">' + cmEsc(f.comentarios) + '</div></div>';
+  }
+
+  // Los comprobantes, resumidos: cuáles tienen archivo y cuáles no.
+  var conArch = CM_COMPROB.map(function(t){
+    var ref = f[t.campo]; if(!ref) return null;
+    var a = cmAdjuntosDe(t.tipo, ref);
+    return { etiq:t.etiq, ref:ref, arch:a };
+  }).filter(Boolean);
+  h += '<div class="cm-grupo"><div class="cm-grupo-t">Comprobantes</div>';
+  if(!conArch.length){
+    h += '<div class="cm-cmp-falta">Este renglón todavía no tiene ningún número de comprobante cargado.</div>';
+  } else {
+    h += '<div class="cm-flds">' + conArch.map(function(x){
+      if(!x.arch.length) return cmVer(x.etiq, x.ref + ' · sin archivo');
+      if(x.arch.length === 1){
+        return '<div class="cm-fld"><span class="cm-fld-k">' + cmEsc(x.etiq) + '</span>'
+             + '<span class="cm-fld-v"><a class="cm-doc" href="' + cmEsc(cmUrlSegura(x.arch[0].web_url))
+             + '" target="_blank" rel="noopener">' + cmEsc(x.ref) + '</a></span></div>';
+      }
+      return cmVer(x.etiq, x.ref + ' · ' + x.arch.length + ' archivos');
+    }).join('') + '</div>';
+  }
+  h += '</div>';
+
+  if(hist.length){
+    h += '<div class="cm-hist"><div class="cm-hist-t">'
+      + hist.length + (hist.length === 1 ? ' corrección a mano' : ' correcciones a mano') + '</div>'
+      + hist.map(function(x){
+          return '<div class="cm-hist-i"><strong>' + cmEsc(x.campo) + '</strong>: '
+            + '<span class="cm-hist-v">' + cmEsc(x.valor_anterior || '(vacío)') + '</span> → '
+            + '<span class="cm-hist-v">' + cmEsc(x.valor_nuevo || '(vacío)') + '</span>'
+            + '<div class="cm-hist-m">' + cmEsc(x.usuario) + ' · '
+            + cmEsc(cmFechaDMY(String(x.cambiado_en).slice(0,10))) + '</div></div>';
+        }).join('') + '</div>';
+  }
+
+  h += '<div class="cm-origen">Cargado como <strong>' + cmEsc(f.fuente || 'importado') + '</strong>'
+    + (f.cargado_por ? ' por ' + cmEsc(String(f.cargado_por).split('@')[0]) : '')
+    + (f.cargado_en ? ' el ' + cmEsc(cmFechaDMY(String(f.cargado_en).slice(0,10))) : '')
+    + (f.editado_por ? ' · última edición de ' + cmEsc(String(f.editado_por).split('@')[0])
+       + (f.editado_en ? ' el ' + cmEsc(cmFechaDMY(String(f.editado_en).slice(0,10))) : '') : '')
+    + '</div>';
+
+  h += '<div class="cm-editor-acc">'
+    + '<button class="cm-btn-sec" onclick="IND.comisionesVolver()">Volver</button>'
+    + '<button class="cm-btn-sec" onclick="IND.comisionesComprobantes(' + (+id) + ',1)">Comprobantes</button>'
+    + '<button class="cm-btn" onclick="IND.comisionesEditar(' + (+id) + ')">Editar</button>'
+    + '</div></div>';
+
+  var c = document.getElementById('cm-cuerpo');
+  if(c) c.innerHTML = h;
+}
+
 function comisionesEditar(id){
   var f = CM.filas.filter(function(x){ return x.id === id; })[0];
   if(!f) return;
@@ -11920,11 +12061,11 @@ function comisionesEditar(id){
     + '<div class="cm-campos-grid">' + campos + '</div>'
     + historial
     + '<div class="cm-editor-acc">'
-    + '<button class="cm-btn-sec" onclick="IND.comisionesVolver()">Volver</button>'
+    + '<button class="cm-btn-sec" onclick="IND.comisionesVer(' + (+id) + ')">Volver</button>'
     + '<button class="cm-btn" id="cm-guardar" onclick="IND.comisionesGuardar(' + (+id) + ')">Guardar</button>'
     + '</div></div>';
 }
-function comisionesVolver(){ CM.editando = null; CM.comprobando = null; cmPintar(); }
+function comisionesVolver(){ CM.editando = null; CM.comprobando = null; CM.viendo = null; cmPintar(); }
 
 async function comisionesGuardar(id){
   var f = CM.filas.filter(function(x){ return x.id === id; })[0];
@@ -11959,7 +12100,9 @@ async function comisionesGuardar(id){
     CM.editando = null; CM.cargado = false;
     cmPintarCargando();
     await cmCargar(CM.periodo);
-    cmPintar();
+    // Se vuelve al detalle, no a la tabla: así se ve el cambio aplicado y la
+    // corrección recién anotada sin tener que buscar el renglón de nuevo.
+    comisionesVer(id);
   }catch(e){
     if(b){ b.disabled = false; b.textContent = 'Guardar'; }
     try{ toast('No se pudo guardar: ' + (e.message || e)); }catch(_){}
@@ -12545,10 +12688,14 @@ async function cmSpSubir(parentId, file, nombre){
 }
 
 /* ---------------- El panel ---------------- */
-function comisionesComprobantes(id){
+/* `desdeDetalle` dice a dónde vuelve el botón Volver: si se entró por el clip
+   de la tabla vuelve a la tabla, y si se entró desde «Ampliar» vuelve al
+   detalle. Sin esto, volver te deja en una pantalla que nunca abriste. */
+function comisionesComprobantes(id, desdeDetalle){
   var f = CM.filas.filter(function(x){ return x.id === id; })[0];
   if(!f) return;
   CM.comprobando = id;
+  CM.cmpVuelveA = desdeDetalle ? id : null;
   cmPintarComprob('');
 }
 
@@ -12595,7 +12742,10 @@ function cmPintarComprob(aviso){
   }).join('') + '</div>';
 
   h += '<div class="cm-editor-acc">'
-    + '<button class="cm-btn-sec" onclick="IND.comisionesVolver()">Volver</button></div></div>';
+    + (CM.cmpVuelveA
+        ? '<button class="cm-btn-sec" onclick="IND.comisionesVer(' + (+CM.cmpVuelveA) + ')">Volver</button>'
+        : '<button class="cm-btn-sec" onclick="IND.comisionesVolver()">Volver</button>')
+    + '</div></div>';
   c.innerHTML = h;
 }
 
@@ -12879,6 +13029,7 @@ window.IND = {
     comisionesCerrar: comisionesCerrar,
     comisionesCambiarMes: comisionesCambiarMes,
     comisionesRecargar: comisionesRecargar,
+    comisionesVer: comisionesVer,
     comisionesEditar: comisionesEditar,
     comisionesVolver: comisionesVolver,
     comisionesGuardar: comisionesGuardar,

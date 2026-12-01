@@ -612,6 +612,24 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
     - La baja es **lógica y firmada**; el archivo no se borra de SharePoint.
     - Si la migración de adjuntos todavía no se corrió, la lista queda vacía y
       la liquidación se dibuja igual: no depende de ellos.
+  - **Tres pantallas, no una** (cambio del 1/12/2026, pedido de Ignacio). La
+    tabla muestra diez columnas pero la fila tiene treinta campos, y el único
+    acceso al resto era un botón que decía **«Corregir»** y abría directo el
+    formulario de edición: prometía menos de lo que hacía y te dejaba parado
+    adentro de una pantalla de edición cuando solo querías mirar. Ahora:
+    - **«Ampliar»** abre el detalle en **modo lectura**, agrupado por las tres
+      bandas de color del Excel (el servicio / el costo-proveedor / la
+      facturación-cliente), con los comprobantes, el historial de correcciones
+      y de dónde salió la fila. Un lápiz al lado del botón marca los renglones
+      tocados a mano.
+    - Desde ahí se entra a **Editar** y a **Comprobantes**.
+    - **El botón Volver respeta de dónde viniste**: del editor y de
+      comprobantes vuelve al detalle, del detalle vuelve a la tabla, y del clip
+      de la tabla vuelve a la tabla. Por eso `comisionesComprobantes` toma un
+      segundo parámetro `desdeDetalle`: sin eso, volver te deja en una pantalla
+      que nunca abriste.
+    - Guardar también vuelve al detalle, así se ve el cambio aplicado y la
+      corrección recién anotada sin buscar el renglón de nuevo.
   - **Octubre 2026 se cargó por SQL como mes semilla** (20 servicios,
     $ 3.089.353,59, que es la celda AD24 de esa hoja). De noviembre en adelante
     entra por el botón.
