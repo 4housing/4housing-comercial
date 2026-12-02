@@ -590,6 +590,45 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
       manda por mail deja de coincidir con los meses anteriores. Si alguna vez
       se quiere, va a la **AF**, a la derecha de todo, que no toca las fórmulas
       del pie (`AD24`, `K24`).
+  - **La columna de comentarios (AE) necesita ancho propio, y copiar la hoja
+    modelo no alcanza para darse cuenta** (2/12/2026). La AE es banda `calc`,
+    así que lleva `wrapText`; en la hoja que se replicó (octubre 2026) **no
+    declara ancho**, o sea que queda en el default de ~8,4 caracteres. Mientras
+    la columna está vacía da lo mismo — y en octubre está vacía en las 20
+    filas, por eso la comparación celda por celda dio cero diferencias y el
+    formato parecía correcto. Con texto adentro es la peor combinación posible:
+    medido sobre noviembre 2026, los cuatro comentarios se partían en 14, 20,
+    20 y 25 renglones (**1.185 px de alto para cuatro filas**). Las hojas del
+    histórico que sí tienen comentario largo lo resuelven **ensanchando la
+    columna a mano** (Junio 2025 la puso en 255,66; Febrero 2025 en 185,55), y
+    dos de ellas directamente apagaron el `wrapText`. Ahora la AE declara
+    **55**, el mismo ancho que la J (`Descripción del trabajo`), que es la otra
+    columna de texto largo: las mismas cuatro filas pasan a 180 px, y el
+    comentario más largo que existe en los 54 meses (384 caracteres, Junio
+    2025) baja de 54 renglones a 8. **La columna no se saca ni se trunca**: se
+    usa de verdad, 9 celdas en 54 meses, y son notas comerciales que alguien
+    escribió a propósito ("El cliente descontó los valores de un mes de
+    alquiler de la certificación…").
+    - Las celdas de datos llevan además **`vertical:'middle'`**, que es la
+      **única** diferencia de formato con la planilla histórica (allá no
+      declaran vertical, o sea que el texto queda contra el piso de la celda).
+      Solo se nota cuando una fila es más alta que un renglón, que es justo el
+      caso que se veía mal. Verificado: entre el archivo de antes y el de
+      ahora, con los mismos datos, hay **0 diferencias de valor, formato
+      numérico, fuente, relleno y bordes**; cambia el ancho de la AE y la
+      alineación de 124 celdas (4 filas × 31 columnas = las de datos, ninguna
+      del encabezado ni del pie).
+    - **Las filas de datos siguen sin alto fijo**, a propósito: las autoajusta
+      Excel. Clavarles un alto cortaría un comentario largo sin avisar, que es
+      peor que una fila alta.
+    - Lo que se cargó en `comentarios` de noviembre era **trazabilidad, no una
+      nota comercial** ("Costo = GASTOS DTM LOGISTICA de la OC 00001-00031998.
+      Venta segun OE-R-2440-01…", 103 a 179 caracteres en las cuatro filas).
+      Se acortó por SQL (`sql/2026-12-02-comisiones-comentarios-cortos.sql`):
+      ese detalle ya vive en los campos propios (`oe`, `oc_4c`, `remito`,
+      `factura_proveedor`) y en el encabezado del SQL que cargó el mes. **El
+      campo es para lo que no entra en ninguna columna, no para explicar de
+      dónde salió cada número.**
   - **La tabla NO marca los renglones corregidos a mano** (sacado el 2/12/2026,
     pedido de Ignacio). Se había puesto un lápiz con un tooltip que decía
     "1 corrección a mano" y lo único que lograba era **sembrar desconfianza en

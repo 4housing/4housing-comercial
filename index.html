@@ -12912,7 +12912,17 @@ var CM_COLS = [
   { col:'AB', t:'UTILIDAD NETA',           banda:'calc',    tipo:'pct' },
   { col:'AC', t:'COMISIONES %',            w:12.22, banda:'calc',    tipo:'pct' },
   { col:'AD', t:'COMISIONES $',            w:14.44, banda:'calc',    tipo:'comision' },
-  { col:'AE', t:'Comentarios',             banda:'calc'   }
+  // La AE lleva `wrapText` (es banda 'calc') y en la hoja modelo NO declara
+  // ancho, o sea que queda en el default de ~8,4 caracteres. Mientras la
+  // columna está vacía da igual, y por eso la comparación contra octubre 2026
+  // no lo detectó: esa hoja no tiene ni un comentario. Con texto adentro es la
+  // peor combinación posible — 179 caracteres se parten en ~21 renglones y la
+  // fila se vuelve ilegible. Las hojas del histórico que SÍ tienen comentario
+  // largo ensanchan la columna a mano (Junio 2025 la puso en 255,66; Febrero
+  // 2025 en 185,55). Se declara 55, el mismo ancho que la J ('Descripción del
+  // trabajo'), que es la otra columna de texto largo de la hoja: un comentario
+  // de 60 caracteres entra en un renglón y uno de 380 en siete, en vez de 46.
+  { col:'AE', t:'Comentarios',             w:55.00, banda:'calc'   }
 ];
 var CM_BANDAS = { azul:'FF8EA9DB', verde:'FF00B050', magenta:'FFFF00FF', calc:'FFFFD966' };
 var CM_FMT = {
@@ -12995,7 +13005,12 @@ function cmArmarLibro(ExcelJS, periodo, filas){
                : c.serie ? { name:'Calibri', size:11, bold:true, color:{argb:'FF92D050'} }
                : { name:'Calibri', size:11 };
       cel.border = { left:CM_BORDE, right:CM_BORDE, top:CM_BORDE, bottom:CM_BORDE };
-      cel.alignment = { horizontal:'center', wrapText: c.banda === 'calc' };
+      // `vertical:'middle'` es la ÚNICA diferencia con la planilla histórica,
+      // cuyas celdas de datos no declaran vertical (o sea, quedan abajo). Solo
+      // se nota cuando una fila es más alta que un renglón, que es justo el
+      // caso que se veía mal: con un comentario largo en la AE, el resto de la
+      // fila quedaba pegado al piso y la fila no se leía como una línea.
+      cel.alignment = { horizontal:'center', vertical:'middle', wrapText: c.banda === 'calc' };
       if(c.tipo) cel.numFmt = CM_FMT[c.tipo];
     });
   });
