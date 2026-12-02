@@ -568,6 +568,34 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
     eso se leen las filas del mes, se comparan en el navegador y se insertan
     nada más que las que faltan. `fecha_certificacion`, `mes_cert` y
     `serie_norm` los pone el trigger, no el cliente.
+  - **La OE es un campo propio y el SÉPTIMO tipo de comprobante** (agregado el
+    2/12/2026, `sql/2026-12-02-comisiones-oe.sql`). Es nuestra oferta al
+    cliente, formato `OE-R-2440-01`: el otro lado del `presupuesto`, que es el
+    del proveedor. Antes no tenía dónde ir y en noviembre quedó escrita adentro
+    del comentario, que no se puede buscar ni enganchar a un archivo. Importa
+    porque **es el documento que trae la fecha de realización del servicio**,
+    el único lugar donde existe ese dato, y porque su importe coincide exacto
+    con el renglón de la factura de venta.
+    - **La migración DROPEA y recrea las dos vistas, no las reemplaza.**
+      `ind_comisiones_v_liquidacion` empieza con `s.*`, y PostgreSQL expande
+      ese `*` a las columnas que había **cuando se creó la vista**. La columna
+      nueva va al final de la tabla, así que al re-expandir queda ANTES de
+      `utilidad_bruta`: una columna en el MEDIO de la salida, que
+      `create or replace view` no sabe hacer y falla con un error que no dice
+      nada. Misma trampa que las vistas de Control DTM. **Cualquier columna
+      nueva en `ind_comisiones_servicios` va a necesitar lo mismo**, y hay que
+      acordarse de volver a dar los grants, que el drop se lleva.
+    - **NO se agregó al Excel.** La hoja llega hasta la AE y reproduce la
+      planilla histórica celda por celda; una columna más y el archivo que se
+      manda por mail deja de coincidir con los meses anteriores. Si alguna vez
+      se quiere, va a la **AF**, a la derecha de todo, que no toca las fórmulas
+      del pie (`AD24`, `K24`).
+  - **La tabla NO marca los renglones corregidos a mano** (sacado el 2/12/2026,
+    pedido de Ignacio). Se había puesto un lápiz con un tooltip que decía
+    "1 corrección a mano" y lo único que lograba era **sembrar desconfianza en
+    el informe** que se revisa y se manda: una corrección es trabajo normal, no
+    una anomalía. El rastro sigue completo —quién, qué campo, valor anterior y
+    fecha— adentro del detalle, que es donde se va a buscar. No reponerlo.
   - **`presupuesto` es el del PROVEEDOR, o sea el costo — no la oferta que le
     hacemos al cliente.** Preguntado por Ignacio el 2/12/2026, así que la
     etiqueta era ambigua y se cambió a "Presupuesto del proveedor" en el

@@ -765,7 +765,6 @@ textarea.inp{resize:vertical;min-height:60px;}
 #view-indicadores .cm-editor-acc{display:flex;gap:8px;justify-content:flex-end;
   position:sticky;bottom:0;z-index:2;background:#fff;border-top:1px solid var(--gray-200);
   margin:18px -20px 0;padding:10px 20px}
-#view-indicadores .cm-editado{color:#c08a2a;font-size:10px}
 #view-indicadores .cm-resumen{display:flex;flex-wrap:wrap;gap:16px;align-items:baseline;
   font-size:12px;color:var(--gray-500);margin:6px 0 16px}
 #view-indicadores .cm-resumen strong{color:var(--gray-800)}
@@ -11867,7 +11866,6 @@ function cmPintar(){
   }
 
   var filas = CM.filas.map(function(f){
-    var nCambios = CM.cambios.filter(function(x){ return x.servicio_id === f.id; }).length;
     var nAdj = cmAdjuntosDeFila(f).length;
     return '<tr' + (f.sin_margen ? ' class="cm-sinmargen"' : '') + '>'
       + '<td class="cm-serie">' + cmEsc(f.serie) + '</td>'
@@ -11882,9 +11880,13 @@ function cmPintar(){
       + '<td class="cm-c">' + cmCeldaComprob(f, 'presupuesto', 'presupuesto', true) + '</td>'
       + '<td class="cm-c">' + cmCeldaComprob(f, 'factura_venta', 'num_factura', false) + '</td>'
       + '<td class="cm-c cm-acc">'
-        + '<button class="cm-mini" onclick="IND.comisionesVer(' + (+f.id) + ')"'
-        + (nCambios ? ' title="' + nCambios + (nCambios === 1 ? ' corrección' : ' correcciones') + ' a mano"' : '')
-        + '>Ver' + (nCambios ? ' <span class="cm-editado">&#9998;</span>' : '') + '</button>'
+        // NO se marcan acá los renglones corregidos a mano. Se había puesto un
+        // lápiz con un tooltip que decía "1 corrección a mano", y lo que
+        // lograba era sembrar desconfianza en el informe que se revisa y se
+        // manda: una corrección es trabajo normal, no una anomalía. El rastro
+        // sigue completo —quién, qué campo, valor anterior y fecha— adentro
+        // del detalle, que es donde se va a buscar.
+        + '<button class="cm-mini" onclick="IND.comisionesVer(' + (+f.id) + ')">Ver</button>'
         + '<button class="cm-mini cm-clip" onclick="IND.comisionesComprobantes(' + (+f.id) + ')" '
         + 'title="Comprobantes de este renglón">&#128206;'
         + (nAdj ? ' ' + nAdj : '') + '</button></td>'
@@ -11932,6 +11934,9 @@ var CM_EDITABLES = [
   { campo:'proveedor',         etiq:'Proveedor',          tipo:'text' },
   { campo:'if_equipo',         etiq:'IF de Equipo',       tipo:'text' },
   { campo:'tipologia',         etiq:'Tipología',          tipo:'text' },
+  // La OE es nuestra oferta AL CLIENTE, el otro lado del presupuesto del
+  // proveedor. Es además el documento que trae la fecha del servicio.
+  { campo:'oe',                etiq:'Oferta económica (OE)', tipo:'text' },
   { campo:'pedido',            etiq:'Pedido',             tipo:'text' },
   { campo:'nro_orden',         etiq:'Nro Orden',          tipo:'text' },
   { campo:'num_factura',       etiq:'Nro de factura',     tipo:'text' },
@@ -11990,6 +11995,7 @@ function comisionesVer(id){
       ['Estado',                 f.estado]
     ]},
     { t:'La facturación · cliente', campos:[
+      ['Oferta económica (OE)',  f.oe],
       ['Mes de certificación',   f.mes_cert],
       ['Fecha de facturación',   cmFechaDMY(f.fecha_facturacion)],
       ['Pedido',                 f.pedido],
@@ -12634,7 +12640,8 @@ var CM_COMPROB = [
   { tipo:'oc_cliente',        campo:'nro_orden',         etiq:'Orden de compra del cliente',nota:'' },
   { tipo:'factura_proveedor', campo:'factura_proveedor', etiq:'Factura del proveedor',      nota:'con la que nos cobra' },
   { tipo:'oc_4c',             campo:'oc_4c',             etiq:'Orden de compra nuestra',    nota:'' },
-  { tipo:'remito',            campo:'remito',            etiq:'Remito',                     nota:'' }
+  { tipo:'remito',            campo:'remito',            etiq:'Remito',                     nota:'' },
+  { tipo:'oe',                campo:'oe',                etiq:'Oferta económica',           nota:'la nuestra, al cliente' }
 ];
 
 /* MISMA normalización que la columna generada `referencia_k` del SQL
