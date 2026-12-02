@@ -632,8 +632,52 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
     - Guardar también vuelve al detalle, así se ve el cambio aplicado y la
       corrección recién anotada sin buscar el renglón de nuevo.
   - **Octubre 2026 se cargó por SQL como mes semilla** (20 servicios,
-    $ 3.089.353,59, que es la celda AD24 de esa hoja). De noviembre en adelante
-    entra por el botón.
+    $ 3.089.353,59, que es la celda AD24 de esa hoja). **Noviembre 2026 también**
+    (`sql/2026-12-02-comisiones-noviembre.sql`, 4 servicios, facturado
+    7.813.000, costo 5.842.041,81, comisión 559.618,70), conciliado a mano
+    contra el paquete de documentos del mes.
+  - **QUÉ TRAE EL PAQUETE DE CADA MES, Y QUÉ SE PUEDE LEER DE CADA COSA.**
+    Salió de analizar noviembre 2026 (1/12/2026). Es lo que hay que saber antes
+    de construir la importación, porque la mitad de los archivos no son texto.
+    - **Export de ventas de Tango** (xlsx). Da qué facturas de servicio hubo:
+      las filas con artículo **`PVMANTENIM`**. Es texto, se lee perfecto. **Pero
+      aplasta las facturas multi-trailer**: la 00005-00007910 aparece como una
+      sola fila de "cantidad 3, total 6.728.000".
+    - **Factura de venta de 4housing** (PDF generado, con texto). **Es la que
+      abre la línea por trailer**: desglosa los tres renglones con su importe y
+      su contenedor (`IF 2776-3 / AMFU 848078-5`), y trae el pedido (REF) y la
+      OC del cliente. Sin este PDF el desglose por centro de costos se carga a
+      mano. **Pedirlo siempre en PDF, no como captura pegada en el Excel.**
+    - **Oferta económica (OE) nuestra** (PDF de Chrome, con texto). Da la
+      **fecha del servicio** — "Fecha de realización: 08/11/2026" — que es el
+      único lugar donde existe ese dato, más la descripción del trabajo, el
+      trailer y un importe que coincide exacto con el renglón de la factura de
+      venta. Es el campo que hasta ahora siempre se tipeaba.
+    - **Factura del proveedor** (PDF). **ES UNA FOTO: cero caracteres de
+      texto.** Verificado con `pdftotext` (0 chars), `pdfinfo`
+      (`Producer: iOS … Quartz PDFContext`) y `pdfimages` (8 y 10 imágenes en
+      4 y 5 páginas). Son fotos de celular con CamScanner. **De acá no sale
+      ningún dato por parseo**: ni costo, ni proveedor, ni remito. Solo se
+      adjunta.
+    - **NUESTRA orden de compra**, que viene escaneada **adentro** de ese mismo
+      PDF (página 2). **Es el único documento que ata el costo a un trailer**:
+      dice `MODULO: 2776-03`, el remito, y parte el costo en
+      `GASTOS DTM LOGISTICA` y `GASTOS DTM MANTENIMIENTO`, que es justo el
+      desglose por centro de costos. Sus subtotales coinciden al centavo con el
+      bruto de la factura del proveedor. **La emite Tango**, así que el dato
+      existe estructurado del lado nuestro: si el informe de compras pudiera
+      traer la columna de artículo y la leyenda del renglón, el costo entraría
+      solo y no habría que leer ninguna foto. **Es la pregunta abierta.**
+    - Un servicio puede **no tener proveedor**: el de OTAMENDI de noviembre es
+      costo propio (TV, sillas, cerradura) y vino como una captura de Excel
+      pegada adentro del Excel de servicios.
+    - **Un PDF del proveedor = varios comprobantes.** El escaneo trae factura +
+      OC nuestra + remito juntos, así que el mismo archivo se cuelga en los tres
+      tipos. El modelo de adjuntos ya lo permite, porque cada uno se guarda
+      contra su propio número.
+    - **El informe de compras contable NO reemplaza a la OC**: daría la factura
+      del proveedor entera (3.129.525,70) pero no el reparto por trailer ni por
+      concepto. Con eso solo, la imputación sigue siendo manual.
   - **Lo único que se tocó de lo existente**: `showTab()` (una llamada a
     `cmToggle()` adentro de un `try/catch`), el selector CSS de `#rc-btn` y el
     array `CM_EDITABLES`. El resto es todo agregado.
@@ -697,6 +741,22 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
   revés. Los mismos dos importes, intercambiados entre los mismos dos
   contenedores.
 
+- **Comisiones — LA PREGUNTA QUE DESTRABA LA IMPORTACIÓN**: ¿el informe de
+  compras de Tango puede traer la **columna de artículo y la leyenda del
+  renglón** de nuestras órdenes de compra (`GASTOS DTM LOGISTICA`,
+  `TRASLADO DEL MODULO … MODULO: 2776-03 - SEGUN REMITO 3888`)? De eso depende
+  si el costo entra solo y ya partido por trailer, o si hay que leer la foto de
+  la OC. El total de la factura por sí solo no alcanza: no dice de qué módulo
+  es ni cómo se reparte. Lo averigua Ignacio con Tango.
+- **Comisiones — margen al límite en noviembre 2026, para mirar**: el traslado
+  del `IF 2776-03` dio **20,1 %** (costo 2.306.825,49 contra venta 2.770.000) y
+  el del `IF 3061-01` **22,1 %**. Las dos líneas de traslado quedaron contra el
+  piso del 20 %, mientras que el conexionado dio 88,9 % y las reparaciones
+  46 %. Si el patrón se repite, el que está apretado es el flete, no el
+  servicio técnico.
+- **Comisiones — faltan dos fechas de servicio de noviembre 2026**: las del
+  `IF 3061-01 / GSTU 718552-9` y la del `TTNU 943314-4` (OTAMENDI). No vinieron
+  las OE de esos dos servicios, que es el único documento que trae ese dato.
 - `COD_GVA23` de Victoria López Aybar en Tango: falta dar de alta como vendedora.
 - Config `lista_precios_dolar_billete`: falta completar el número de lista de Tango.
 - **Diferencias entre el Excel del técnico de reefers y la base** (salieron de
