@@ -757,7 +757,14 @@ textarea.inp{resize:vertical;min-height:60px;}
 #view-indicadores .cm-editor-t{font-size:13.5px;font-weight:600;color:var(--gray-800)}
 #view-indicadores .cm-editor-n{font-size:11.5px;color:var(--gray-500);margin:4px 0 14px;line-height:1.5}
 #view-indicadores .cm-campos-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
-#view-indicadores .cm-editor-acc{display:flex;gap:8px;justify-content:flex-end;margin:18px 0 6px}
+/* La fila de acciones va PEGADA AL FONDO del panel que scrollea. Antes iba al
+   final del contenido y con un detalle largo —noviembre 2026 fue el primero—
+   quedaba abajo del fondo de la pantalla: los botones existían pero no se
+   veían, así que parecía que no se podía editar. Los márgenes negativos la
+   hacen de lado a lado para que el contenido no se vea pasar por los costados. */
+#view-indicadores .cm-editor-acc{display:flex;gap:8px;justify-content:flex-end;
+  position:sticky;bottom:0;z-index:2;background:#fff;border-top:1px solid var(--gray-200);
+  margin:18px -20px 0;padding:10px 20px}
 #view-indicadores .cm-editado{color:#c08a2a;font-size:10px}
 #view-indicadores .cm-resumen{display:flex;flex-wrap:wrap;gap:16px;align-items:baseline;
   font-size:12px;color:var(--gray-500);margin:6px 0 16px}
@@ -1267,6 +1274,12 @@ textarea.inp{resize:vertical;min-height:60px;}
           <select id="cm-mes" onchange="IND.comisionesCambiarMes()"></select>
         </div>
         <div style="flex:1"></div>
+        <!-- Solo aparece cuando estás adentro de una subpantalla (detalle,
+             editor, comprobantes o importación). La fila de acciones de esas
+             pantallas está al final del panel, y con un mes largo te queda
+             abajo del fondo: este botón está siempre arriba a la vista. -->
+        <button class="cm-btn-sec" id="cm-volver" style="display:none"
+          onclick="IND.comisionesAtras()">&#8592; Volver</button>
         <button class="cm-btn-sec" onclick="IND.comisionesImportar()"
           title="Traer los servicios de un mes desde los datos de DTM y las facturas en PDF">Importar mes</button>
         <button class="cm-btn-sec" onclick="IND.comisionesRecargar()">Actualizar</button>
@@ -11798,7 +11811,24 @@ function cmPintarCargando(){
   if(c) c.innerHTML = '<div class="cm-vacio">Cargando la liquidación…</div>';
 }
 
+/* Muestra u oculta el «← Volver» de la barra de arriba. Cada subpantalla lo
+   prende y la tabla lo apaga. */
+function cmTopVolver(mostrar){
+  var b = document.getElementById('cm-volver');
+  if(b) b.style.display = mostrar ? '' : 'none';
+}
+
+/* Un paso para atrás, sea cual sea la subpantalla en la que estés. Hace lo
+   mismo que el botón Volver de abajo: del editor y de comprobantes vuelve al
+   detalle, del detalle y de la importación vuelve a la tabla. */
+function comisionesAtras(){
+  if(CM.editando) return comisionesVer(CM.editando);
+  if(CM.comprobando) return CM.cmpVuelveA ? comisionesVer(CM.cmpVuelveA) : comisionesVolver();
+  return comisionesVolver();
+}
+
 function cmPintar(){
+  cmTopVolver(false);   // la tabla es la pantalla de arriba de todo
   var sel = document.getElementById('cm-mes');
   if(sel){
     sel.innerHTML = CM.periodos.map(function(p){
@@ -11925,6 +11955,7 @@ function comisionesVer(id){
   var f = CM.filas.filter(function(x){ return x.id === id; })[0];
   if(!f) return;
   CM.viendo = id; CM.editando = null; CM.comprobando = null;
+  cmTopVolver(true);
   var hist = CM.cambios.filter(function(x){ return x.servicio_id === id; });
 
   // Los grupos siguen las tres bandas de color del Excel C_IMSM_DTM, que es
@@ -12035,6 +12066,7 @@ function comisionesEditar(id){
   var f = CM.filas.filter(function(x){ return x.id === id; })[0];
   if(!f) return;
   CM.editando = id;
+  cmTopVolver(true);
   var hist = CM.cambios.filter(function(x){ return x.servicio_id === id; });
   var campos = CM_EDITABLES.map(function(e){
     var v = f[e.campo] == null ? '' : String(f[e.campo]);
@@ -12193,6 +12225,7 @@ function comisionesImportar(){
 function comisionesImportCancelar(){ cmPintar(); }
 
 function cmPintarImport(){
+  cmTopVolver(true);
   var c = document.getElementById('cm-cuerpo');
   if(!c) return;
   var nuevos = CMI.servicios.filter(function(s){ return !s._yaEsta; });
@@ -12700,6 +12733,7 @@ function comisionesComprobantes(id, desdeDetalle){
 }
 
 function cmPintarComprob(aviso){
+  cmTopVolver(true);
   var f = CM.filas.filter(function(x){ return x.id === CM.comprobando; })[0];
   var c = document.getElementById('cm-cuerpo');
   if(!f || !c) return;
@@ -13030,6 +13064,7 @@ window.IND = {
     comisionesCambiarMes: comisionesCambiarMes,
     comisionesRecargar: comisionesRecargar,
     comisionesVer: comisionesVer,
+    comisionesAtras: comisionesAtras,
     comisionesEditar: comisionesEditar,
     comisionesVolver: comisionesVolver,
     comisionesGuardar: comisionesGuardar,
