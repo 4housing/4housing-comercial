@@ -568,9 +568,20 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
     eso se leen las filas del mes, se comparan en el navegador y se insertan
     nada más que las que faltan. `fecha_certificacion`, `mes_cert` y
     `serie_norm` los pone el trigger, no el cliente.
-  - **Quedan dos campos de carga manual**: `fecha_servicio` (no está en ninguna
-    fuente) y `presupuesto` (el Excel de presupuestos son imágenes pegadas, no
-    datos). El proveedor también, mientras el export de compras siga trayendo el
+  - **`presupuesto` es el del PROVEEDOR, o sea el costo — no la oferta que le
+    hacemos al cliente.** Preguntado por Ignacio el 2/12/2026, así que la
+    etiqueta era ambigua y se cambió a "Presupuesto del proveedor" en el
+    editor, en el detalle y en el title de la columna. **La cabecera del Excel
+    (columna M) sigue diciendo "Presupuesto" a secas y no se toca**: reproduce
+    la planilla histórica celda por celda. La evidencia de qué es: en octubre
+    2026 cada proveedor tiene su propia numeración (SYT 35xx-36xx, JUAN VEJAR
+    548, E&G 3172, UZKUDUN 1229 y 19165, OFICIO 3 con código por fecha); lo
+    nuestro al cliente es una sola serie correlativa con otro formato,
+    `OE-R-2440-01`. Además la columna cae en la banda azul justo después de
+    `Costo` y `Proveedor`.
+  - **Quedan dos campos de carga manual**: `fecha_servicio` (sale de la OE
+    cuando la hay, ver más abajo) y `presupuesto` (el Excel de presupuestos son
+    imágenes pegadas, no datos). El proveedor también, mientras el export de compras siga trayendo el
     26,7 % del costo. Toda corrección queda firmada con el mail del JWT en
     `ind_comisiones_cambios`, con el valor anterior.
   - **Los comprobantes van a SharePoint, no a la base.** Cada mes se suben los

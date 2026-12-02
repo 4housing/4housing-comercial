@@ -11895,7 +11895,10 @@ function cmPintar(){
     + '<table class="cm-tabla"><thead><tr>'
     + '<th>Contenedor</th><th>Descripción del trabajo</th><th>Proveedor</th>'
     + '<th class="cm-r">Costo</th><th class="cm-r">Facturado</th><th class="cm-r">Markup</th>'
-    + '<th class="cm-r">Comisión</th><th>Fecha serv.</th><th>Presup.</th><th>Factura</th><th></th>'
+    + '<th class="cm-r">Comisión</th><th>Fecha serv.</th>'
+    + '<th title="Número del presupuesto que te pasó el PROVEEDOR, o sea el costo. '
+    + 'No es la oferta que le hacemos al cliente, que va OE-R-...">Presup. prov.</th>'
+    + '<th>Factura</th><th></th>'
     + '</tr></thead><tbody>' + filas + '</tbody></table>';
   cmPintarPie();
 }
@@ -11919,7 +11922,12 @@ function cmPintarPie(){
    Cada cambio guarda el valor anterior y el mail del que lo hizo. */
 var CM_EDITABLES = [
   { campo:'fecha_servicio',    etiq:'Fecha del servicio', tipo:'date' },
-  { campo:'presupuesto',       etiq:'Presupuesto',        tipo:'text' },
+  // "Presupuesto" a secas se confunde con la oferta que le hacemos al cliente.
+  // Es el del PROVEEDOR, o sea el costo: en octubre 2026 cada proveedor tiene
+  // su propia numeración (SYT 35xx-36xx, JUAN VEJAR 548, E&G 3172, UZKUDUN
+  // 1229 y 19165, OFICIO 3 con código por fecha). Lo nuestro al cliente es una
+  // sola serie correlativa con otro formato: OE-R-2440-01.
+  { campo:'presupuesto',       etiq:'Presupuesto del proveedor', tipo:'text' },
   { campo:'cliente',           etiq:'Cliente',            tipo:'text' },
   { campo:'proveedor',         etiq:'Proveedor',          tipo:'text' },
   { campo:'if_equipo',         etiq:'IF de Equipo',       tipo:'text' },
@@ -11974,7 +11982,7 @@ function comisionesVer(id){
     { t:'El costo · proveedor', campos:[
       ['Costo',                  cmPlata(+f.costo)],
       ['Proveedor',              f.proveedor],
-      ['Presupuesto',            f.presupuesto],
+      ['Presupuesto del proveedor', f.presupuesto],
       ['Factura del proveedor',  f.factura_proveedor],
       ['Fecha de esa factura',   cmFechaDMY(f.fecha_fac)],
       ['Orden de compra nuestra',f.oc_4c],
