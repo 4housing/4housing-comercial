@@ -31,7 +31,7 @@
 -- SIN MARGEN, LA COMISIÓN ES CERO, NUNCA NEGATIVA. En el Excel hay 33
 -- servicios donde el facturado no llega a cubrir costo + 5%, y en los 33
 -- alguien borró a mano una de las celdas intermedias para forzar el cero (si
--- se hubieran calculado en negativo habrían restado $ 1.169.866). Acá el piso
+-- se hubieran calculado en negativo habrían restado $ X). Acá el piso
 -- es parte de la vista y no depende de que alguien se acuerde.
 --
 -- POR QUÉ ESTAS TABLAS NO SE PARECEN A LAS OTRAS `ind_`
@@ -402,7 +402,7 @@ grant select on public.ind_comisiones_v_mes         to authenticated;
 --  where n.nspname='public' and c.relname like 'ind_comisiones_v_%';
 --
 -- 7.e — DESPUÉS DE LA SEMILLA: el mes tiene que dar 20 servicios y
---       $ 3.089.353,59 de comisiones, que es el total de la fila 24 del Excel.
+--       $ X de comisiones, que es el total de la fila 24 del Excel.
 -- select periodo, servicios, round(costo,2) costo, round(facturado,2) facturado,
 --        round(comision,2) comision, sin_margen
 --   from public.ind_comisiones_v_mes order by periodo desc;

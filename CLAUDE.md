@@ -184,7 +184,7 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
     para los `value="…"` de los formularios de la ficha, que es para lo único
     que se usaba, pero no para texto HTML, y como tapa al `esc()` bueno del CRM
     (línea 2573) cualquier código nuevo que lo usara creyendo que protegía
-    quedaba expuesto. Una auditoría de las ~4.000 líneas del IIFE encontró
+    quedaba expuesto. Una auditoría de las ~X líneas del IIFE encontró
     **326 puntos donde llega un dato a HTML, 81 explotables**: la pestaña DTM,
     la lista y la ficha de stock con sus cuatro formularios, el chat, las
     notificaciones, los chips de filtro, la auditoría y las cuatro tablas de
@@ -247,7 +247,7 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
     - Dirección **no** tiene permiso automático de carga: si se quiere, se
       agrega el mail a `ind_editores`.
   - Se perdió el login biométrico propio (WebAuthn): ahora lo maneja Microsoft.
-  - **Datos migrados el 3/11/2026**: 2.733 filas en 9 tablas, verificadas una
+  - **Datos migrados el 3/11/2026**: X filas en 9 tablas, verificadas una
     por una contra el origen. `ind_stock_cierres` e `ind_stock_snapshots`
     quedaron vacías porque nunca se había podido cerrar un mes: `cerrarMes()`
     guarda primero la foto en snapshots y recién después escribe el cierre, y
@@ -294,7 +294,7 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
     serie tuvo varios tramos en el mes se fusionan los que se solapan y recién
     ahí se suman los largos. Sumar sin fusionar es lo que hizo que
     `ZCSU 511065-4`, duplicada en el Excel histórico desde julio 2025,
-    acumulara 455 días de más (1.820 USD). Ambos extremos se cobran
+    acumulara 455 días de más (X USD). Ambos extremos se cobran
     (`hasta - desde + 1`), que es el criterio del histórico.
   - **La tarifa no es constante**: 3,5 USD/día en todo 2024, 4 desde enero de
     2025. Se resuelve por mes, así regenerar un mes viejo da lo que se pagó
@@ -322,7 +322,7 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
     `on conflict (mes_anio) do nothing`, así nunca pisa una liquidación hecha
     desde el botón, y el rollback borra solo lo cargado
     (`generado_por = 'carga histórica'`). Total del período:
-    **USD 227.997 / $ 280.393.660** en 33 meses.
+    **USD X / $ X** en 33 meses.
   - El archivo lleva dos hojas: la del mes (misma estructura que el histórico,
     con **CLIENTE en G y NOTAS en H** — a la derecha de F, para no tocar las
     fórmulas del pie, que referencian E y F) y **HISTORIAL**, que se arma desde
@@ -380,16 +380,16 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
     de resultados) y abierto en filas `04 - CONTENEDOR/MODULO`. La fórmula del
     pie es un `=SUM()` plano que no filtra por nivel, así que suma las dos.
     Verificado al centavo en los cuatro archivos y en las dos monedas
-    (Ventas DTM: pie −102.670.612, real −51.335.306). **El importador NUNCA
+    (Ventas DTM: pie −X, real −X). **El importador NUNCA
     divide el pie por dos: suma los `02`.** El factor 2 es una consecuencia de
     que el desglose esté completo, no una constante: si un día un comprobante
     viene sin sus `04`, el pie deja de valer el doble, y eso es justamente la
     señal de que falta algo. Se usa como checksum.
   - **La clave natural necesita la CUENTA.** `A0001000000384` aparece dos veces
-    con el mismo auxiliar `M00096`: cuenta 41000005 por −2.165.000 (Logística) y
-    41000004 por −650.000 (DTM). Es la factura que vende las dos cosas juntas al
+    con el mismo auxiliar `M00096`: cuenta 41000005 por −X (Logística) y
+    41000004 por −X (DTM). Es la factura que vende las dos cosas juntas al
     mismo contenedor. Con clave `(comprobante, auxiliar)` se pisa y se pierden
-    4.330.000. Las claves son `(origen, proveedor_k, nro_comprobante,
+    X. Las claves son `(origen, proveedor_k, nro_comprobante,
     cod_cuenta)` y `(comprobante_id, auxiliar, leyenda_k)`; `proveedor_k` y
     `leyenda_k` son columnas **generadas** (`coalesce(x,'')`) y no expresiones,
     porque PostgREST necesita nombres de columna reales para el `on_conflict`
@@ -402,7 +402,7 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
   - **Las columnas se mapean por NOMBRE, nunca por posición.** El orden ya
     difiere entre compras y ventas, y hasta cambia el nombre de la columna de
     fecha (`Fecha contable` contra `Fecha de emisión`).
-  - **`cstNum()` (`index.html:5700`) NO se puede reusar:** lee `'1.380.000,00'`
+  - **`cstNum()` (`index.html:5700`) NO se puede reusar:** lee `'X'`
     como **1,38**, porque borra la coma decimal y deja los puntos de miles. No
     tira excepción. El bloque define su propio `dtmNum()`, que devuelve **NaN**
     para lo que no entiende, nunca 0: un cero silencioso en una columna de costo
@@ -429,22 +429,22 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
     está en `SECCIONES_REPORTE_COM` (para que no salga el cartel amarillo de
     solo lectura) y en el early-return de `comPuedeVer()`.
   - **El markup por contenedor es un ARTEFACTO cuando el comprobante toca
-    varios.** El comprobante de venta `A0000500007807` (9.180.000) Tango lo abre
-    en **cuatro filas idénticas de 2.295.000**; la auditoría manual del mismo
-    servicio reparte 2.800.000 / 1.690.000 / 1.690.000 / 3.000.000. El veredicto
+    varios.** El comprobante de venta `A0000500007807` (X) Tango lo abre
+    en **cuatro filas idénticas de X**; la auditoría manual del mismo
+    servicio reparte X / X / X / X. El veredicto
     de markup se da vuelta en 2 de los 4. Por eso el markup se calcula al nivel
     del **cluster** (la componente conexa del grafo contenedor–comprobante
     dentro del período, con una CTE recursiva) y el por-contenedor se deja en
     NULL. Un cluster nunca sale en rojo: sale en ámbar.
   - **EL PUNTO MÁS IMPORTANTE, y el que puede cambiar la feature entera: el
-    export de compras de Tango trae el 26,7 % del costo.** Octubre 2026 ya está
-    auditado a mano en `ind_dtm_data`: costo 38.206.900,21, facturación
-    49.385.306,00. El export de **ventas** reproduce esa facturación **al peso**
-    (diferencia 0,00); el de **compras** trae 10.190.380,61 de los 38,2 M. Son
+    export de compras de Tango trae el X % del costo.** Octubre 2026 ya está
+    auditado a mano en `ind_dtm_data`: costo X, facturación
+    X. El export de **ventas** reproduce esa facturación **al peso**
+    (diferencia 0,00); el de **compras** trae X de los 38,2 M. Son
     los mismos servicios, no dos universos. Consecuencia medida: el cluster de
-    octubre da **+256,9 % con el costo del export y +19,5 % con el costo real**,
-    o sea OK contra *por debajo del mínimo*. `AMFU 848078-5` da +20,7 % y
-    +18,8 %. **El export solo no es impreciso: da vuelta el veredicto.** Por eso
+    octubre da **+X % con el costo del export y +X % con el costo real**,
+    o sea OK contra *por debajo del mínimo*. `AMFU 848078-5` da +X % y
+    +X %. **El export solo no es impreciso: da vuelta el veredicto.** Por eso
     las dos fuentes conviven (decisión D1): la vista expone `markup_manual`,
     `markup_cluster_manual`, `cobertura_costo` y la bandera `alerta_manual`, y
     la pantalla muestra las dos columnas una al lado de la otra.
@@ -501,7 +501,7 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
   - **Lo único que se tocó de lo existente son 2 líneas**: `comPuedeVer()`
     (`index.html:1842`, sumar `'ctrl_dtm'` al early-return, mismo patrón que
     `'indicadores'`) y `SECCIONES_REPORTE_COM` (`index.html:1833`). El resto son
-    1.045 líneas agregadas, 0 borradas.
+    X líneas agregadas, 0 borradas.
 - **Liquidación de comisiones de DTM** (Indicadores → DTM, botón al final de la
   barra de filtros): reemplaza la planilla `C_IMSM_DTM`, que se llevaba a mano
   desde 2022. Calcula la comisión de cada servicio, deja corregir a mano lo que
@@ -512,7 +512,7 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
     exacto contra los 499 servicios del histórico. El 1,05 (recargo) y el 3
     (divisor) viven en `ind_comisiones_config`, por si cambian.
   - **Piso en cero cuando no hay margen.** Son 33 casos en el histórico; sin el
-    piso, la comisión negativa se restaría y daría 1.169.866 pesos menos. La
+    piso, la comisión negativa se restaría y daría X pesos menos. La
     planilla lo forzaba a cero a mano: acá sale así de la vista.
   - **La ven tres personas y nadie más** (Ignacio, Pablo Spinetto, Micaela).
     Lo decide la tabla **`ind_comisiones_editores`**, mismo patrón que
@@ -598,7 +598,7 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
     filas, por eso la comparación celda por celda dio cero diferencias y el
     formato parecía correcto. Con texto adentro es la peor combinación posible:
     medido sobre noviembre 2026, los cuatro comentarios se partían en 14, 20,
-    20 y 25 renglones (**1.185 px de alto para cuatro filas**). Las hojas del
+    20 y 25 renglones (**X px de alto para cuatro filas**). Las hojas del
     histórico que sí tienen comentario largo lo resuelven **ensanchando la
     columna a mano** (Junio 2025 la puso en 255,66; Febrero 2025 en 185,55), y
     dos de ellas directamente apagaron el `wrapText`. Ahora la AE declara
@@ -649,7 +649,7 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
   - **Quedan dos campos de carga manual**: `fecha_servicio` (sale de la OE
     cuando la hay, ver más abajo) y `presupuesto` (el Excel de presupuestos son
     imágenes pegadas, no datos). El proveedor también, mientras el export de compras siga trayendo el
-    26,7 % del costo. Toda corrección queda firmada con el mail del JWT en
+    X % del costo. Toda corrección queda firmada con el mail del JWT en
     `ind_comisiones_cambios`, con el valor anterior.
   - **Los comprobantes van a SharePoint, no a la base.** Cada mes se suben los
     papeles que respaldan la liquidación: factura de venta, presupuesto del
@@ -710,9 +710,9 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
     - Guardar también vuelve al detalle, así se ve el cambio aplicado y la
       corrección recién anotada sin buscar el renglón de nuevo.
   - **Octubre 2026 se cargó por SQL como mes semilla** (20 servicios,
-    $ 3.089.353,59, que es la celda AD24 de esa hoja). **Noviembre 2026 también**
+    $ X, que es la celda AD24 de esa hoja). **Noviembre 2026 también**
     (`sql/2026-12-02-comisiones-noviembre.sql`, 4 servicios, facturado
-    7.813.000, costo 5.842.041,81, comisión 559.618,70), conciliado a mano
+    X, costo X, comisión X), conciliado a mano
     contra el paquete de documentos del mes.
   - **QUÉ TRAE EL PAQUETE DE CADA MES, Y QUÉ SE PUEDE LEER DE CADA COSA.**
     Salió de analizar noviembre 2026 (1/12/2026). Es lo que hay que saber antes
@@ -720,7 +720,7 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
     - **Export de ventas de Tango** (xlsx). Da qué facturas de servicio hubo:
       las filas con artículo **`PVMANTENIM`**. Es texto, se lee perfecto. **Pero
       aplasta las facturas multi-trailer**: la 00005-00007910 aparece como una
-      sola fila de "cantidad 3, total 6.728.000".
+      sola fila de "cantidad 3, total X".
     - **Factura de venta de 4housing** (PDF generado, con texto). **Es la que
       abre la línea por trailer**: desglosa los tres renglones con su importe y
       su contenedor (`IF 2776-3 / AMFU 848078-5`), y trae el pedido (REF) y la
@@ -754,7 +754,7 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
       tipos. El modelo de adjuntos ya lo permite, porque cada uno se guarda
       contra su propio número.
     - **El informe de compras contable NO reemplaza a la OC**: daría la factura
-      del proveedor entera (3.129.525,70) pero no el reparto por trailer ni por
+      del proveedor entera (X) pero no el reparto por trailer ni por
       concepto. Con eso solo, la imputación sigue siendo manual.
   - **Lo único que se tocó de lo existente**: `showTab()` (una llamada a
     `cmToggle()` adentro de un `try/catch`), el selector CSS de `#rc-btn` y el
@@ -814,8 +814,8 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
   Tango vale el doble del movimiento real.** Si alguien lo está leyendo como
   total, está leyendo el doble.
 - **Caso concreto de imputación cruzada, para revisar con compras**: comprobante
-  `A0002000000834` de OFIC3 del 23/10. Tango le asigna 1.082.000 a
-  `GSTU 718552-9` y 810.000 a `IF 03061-2`; la auditoría manual los tiene al
+  `A0002000000834` de OFIC3 del 23/10. Tango le asigna X a
+  `GSTU 718552-9` y X a `IF 03061-2`; la auditoría manual los tiene al
   revés. Los mismos dos importes, intercambiados entre los mismos dos
   contenedores.
 
@@ -827,9 +827,9 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
   la OC. El total de la factura por sí solo no alcanza: no dice de qué módulo
   es ni cómo se reparte. Lo averigua Ignacio con Tango.
 - **Comisiones — margen al límite en noviembre 2026, para mirar**: el traslado
-  del `IF 2776-03` dio **20,1 %** (costo 2.306.825,49 contra venta 2.770.000) y
-  el del `IF 3061-01` **22,1 %**. Las dos líneas de traslado quedaron contra el
-  piso del 20 %, mientras que el conexionado dio 88,9 % y las reparaciones
+  del `IF 2776-03` dio **X %** (costo X contra venta X) y
+  el del `IF 3061-01` **X %**. Las dos líneas de traslado quedaron contra el
+  piso del 20 %, mientras que el conexionado dio X % y las reparaciones
   46 %. Si el patrón se repite, el que está apretado es el flete, no el
   servicio técnico.
 - **Comisiones — faltan dos fechas de servicio de noviembre 2026**: las del
@@ -848,12 +848,12 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
 
     | serie | salió | facturó desde | meses | días | USD |
     |---|---|---|---:|---:|---:|
-    | `SCXU 492781-3` | 01/09/2023 (subalquiler devuelto) | 01/2024 | 33 | 1.004 | 3.833 |
-    | `TOLU 780207-8` | 02/01/2025 | 01/2025 | 21 | 638 | 2.552 |
-    | `FSCU 560476-4` | 02/01/2025 | 01/2025 | 21 | 638 | 2.552 |
-    | `SUDU 475338-3` | 02/01/2025 | 01/2025 | 21 | 638 | 2.552 |
-    | `CRLU 110562-4` | 02/01/2025 | 01/2025 | 21 | 638 | 2.552 |
-    | | | | | **3.556** | **14.041** |
+    | `SCXU 492781-3` | 01/09/2023 (subalquiler devuelto) | 01/2024 | 33 | X | X |
+    | `TOLU 780207-8` | 02/01/2025 | 01/2025 | 21 | 638 | X |
+    | `FSCU 560476-4` | 02/01/2025 | 01/2025 | 21 | 638 | X |
+    | `SUDU 475338-3` | 02/01/2025 | 01/2025 | 21 | 638 | X |
+    | `CRLU 110562-4` | 02/01/2025 | 01/2025 | 21 | 638 | X |
+    | | | | | **X** | **X** |
 
     Las fechas son `dd/mm/aaaa`, confirmado por Ignacio. El `SCXU` salió
     **antes de que empezara la planilla** y se facturó los 33 meses enteros.
@@ -872,19 +872,19 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
   - **ABIERTO — 4 alquiladas a las que la planilla no les puso días**:
     `CCLU 859877-6`, `CCLU 860139-7`, `CXRU 118045-3`, `SUDU 475293-6`.
   - **`ZCSU 511065-4` está duplicada en 15 hojas seguidas** (07-2025 a 09-2026):
-    455 días de más, 1.820 USD. El botón la cuenta una sola vez. Este sí es un
+    455 días de más, X USD. El botón la cuenta una sola vez. Este sí es un
     duplicado confirmado: la misma serie aparece dos veces en la misma hoja.
   - **Julio 2025 se pagó de menos**: la fórmula del total de esa hoja arranca en
     `F11` en vez de `F4` y se comió el bloque de 20 pies. 93 días = 372 USD
-    (al TC 1375 de esa hoja, ARS 511.500). Es la única hoja de 33 con el rango
+    (al TC 1375 de esa hoja, ARS X). Es la única hoja de 33 con el rango
     mal.
-  - **Conciliación de septiembre 2026, exacta**: planilla 57 filas (1.710 días);
+  - **Conciliación de septiembre 2026, exacta**: planilla 57 filas (X días);
     −5 fuera de la flota, −1 fila repetida, −3 que la base tiene en stock,
-    +4 alquilados sin días = **52 contenedores, 1.560 días**, que es justo lo
+    +4 alquilados sin días = **52 contenedores, X días**, que es justo lo
     que da el botón.
-  - **Acumulado**: 14.041 USD facturados después de la salida + 1.820 del
+  - **Acumulado**: X USD facturados después de la salida + X del
     duplicado de ZCSU − 372 que se pagaron de menos en julio 2025 =
-    **15.489 USD de más**, sin contar los 3 en stock ni los 4 sin días, que
+    **X USD de más**, sin contar los 3 en stock ni los 4 sin días, que
     siguen abiertos.
 - **Pedido draft UI** dentro de cada cobranza — próximo paso grande, requiere
   tocar el `index.html` actual completo.

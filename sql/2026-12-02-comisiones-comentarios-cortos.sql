@@ -71,7 +71,7 @@ update public.ind_comisiones_servicios
 --   union all
 --   select '4. la comision del mes no se movio',
 --          (select to_char(round(comision,2),'FM9999999990.00')
---             from public.ind_comisiones_v_mes where periodo='2026-11'), '559618.70'
+--             from public.ind_comisiones_v_mes where periodo='2026-11'), 'X'
 -- ) q order by 1;
 
 -- ############################################################################
@@ -87,5 +87,5 @@ update public.ind_comisiones_servicios
 --   'Costo = los dos conceptos de la OC 00001-00031999 juntos, porque la factura de venta no los separo. Sin OE adjunta: falta la fecha del servicio.'
 --  where periodo='2026-11' and comentarios = 'Costo de logistica y conexionado juntos.';
 -- update public.ind_comisiones_servicios set comentarios =
---   'Costo propio, sin factura de proveedor: TV led 400.000 + sillas 264.000 + reparaciones 9.206,96 + cerradura 70.000 (captura COSTO 4H). Sin OE adjunta: falta la fecha del servicio.'
+--   'Costo propio, sin factura de proveedor: TV led X + sillas X + reparaciones X + cerradura X (captura COSTO 4H). Sin OE adjunta: falta la fecha del servicio.'
 --  where periodo='2026-11' and comentarios = 'Costo propio, sin factura de proveedor: TV, sillas y cerradura.';
