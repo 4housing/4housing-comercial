@@ -157,11 +157,11 @@ update public.ind_comisiones_servicios
 --   union all
 --   select '5. la comision de noviembre no se movio',
 --          (select to_char(round(comision,2),'FM9999999990.00') from public.ind_comisiones_v_mes
---            where periodo='2026-11'), '559618.70'
+--            where periodo='2026-11'), 'X'
 --   union all
 --   select '6. la de octubre tampoco',
 --          (select to_char(round(comision,2),'FM9999999990.00') from public.ind_comisiones_v_mes
---            where periodo='2026-10'), '3089353.59'
+--            where periodo='2026-10'), 'X'
 --   union all
 --   select '7. los 6 tipos viejos siguen permitidos',
 --          (select count(*)::text from unnest(array['factura_venta','presupuesto','oc_cliente',

@@ -30,8 +30,8 @@
 --     `costo` / `facturacion_dtm`), cargado a mano desde el Excel. Esta
 --     migración guarda el DETALLE por comprobante que exporta Tango. Las dos
 --     fuentes miden lo mismo y no dan lo mismo: para octubre 2026 el Excel
---     manual dice 38.206.900,21 de costo y el export de Tango 10.190.380,61
---     (26,7%). Esa diferencia es en sí misma un indicador, así que la vista
+--     manual dice X de costo y el export de Tango X
+--     (X %). Esa diferencia es en sí misma un indicador, así que la vista
 --     de auditoría la expone (`costo_manual`, `dif_costo`) en vez de elegir
 --     una fuente y tapar la otra.
 --   * NO toca `ind_editores` ni `perfiles_sector`. Quién importa y quién carga
@@ -47,10 +47,10 @@
 --     del archivo es un =SUM() plano sobre TODAS las filas, así que vale
 --     suma(02) + suma(04), o sea EL DOBLE del movimiento real. Verificado al
 --     centavo en los cuatro archivos:
---         Ventas_DTM   pie -102.670.612,00  → real -51.335.306,00
---         Ventas_LOG   pie  -10.460.000,00  → real  -5.230.000,00
---         Compras_LOG  pie    5.920.000,00  → real   2.960.000,00
---         Compras_DTM  pie   20.380.761,22  → real  10.190.380,61
+--         Ventas_DTM   pie X  → real X
+--         Ventas_LOG   pie  X  → real  X
+--         Compras_LOG  pie    X  → real   X
+--         Compras_DTM  pie   X  → real  X
 --     Un importador NUNCA divide el pie por dos: suma las filas 02. El pie se
 --     guarda igual, en `total_declarado`, solo para poder probar que el archivo
 --     entró entero (`total_declarado = 2 × total_real`).
@@ -68,10 +68,10 @@
 --
 -- (c) EL NÚMERO DE COMPROBANTE NO ALCANZA COMO CLAVE, NI SIQUIERA CON EL
 --     AUXILIAR. Caso real: A0001000000384 aparece dos veces con el mismo
---     auxiliar M00096 — cuenta 41000005 por -2.165.000 y cuenta 41000004 por
---     -650.000. Es UNA factura al cliente que vende Logística y DTM juntas.
+--     auxiliar M00096 — cuenta 41000005 por X y cuenta 41000004 por
+--     X. Es UNA factura al cliente que vende Logística y DTM juntas.
 --     Con clave (comprobante, auxiliar) el upsert pisa una con la otra y se
---     pierden 4.330.000. Por eso la cuenta está en la clave del comprobante.
+--     pierden X. Por eso la cuenta está en la clave del comprobante.
 --
 -- (d) EL ORDEN DE LAS COLUMNAS DIFIERE entre compras y ventas, y hasta cambia
 --     el NOMBRE de la columna de fecha ("Fecha contable" en compras, "Fecha de
@@ -229,7 +229,7 @@ create table if not exists public.ind_dtmlog_comprobantes (
   ),
 
   -- La clave natural. La cuenta está adentro por (c): sin ella,
-  -- A0001000000384 se pisa a sí misma y se pierden 4.330.000.
+  -- A0001000000384 se pisa a sí misma y se pierden X.
   constraint ind_dtmlog_cmp_natural_key
     unique (origen, proveedor_k, nro_comprobante, cod_cuenta)
 );
@@ -891,9 +891,9 @@ with
       -- EL MISMO MARKUP, PERO CON EL COSTO DE LA AUDITORÍA MANUAL.
       -- No es un dato de color: con octubre 2026 los dos números dan veredictos
       -- OPUESTOS sobre el mismo grupo de contenedores.
-      --   con el costo del export:  costo 7.078.799  fact 25.261.000  -> +256,9 %  (pasa)
-      --   con el costo manual:      costo 21.131.468 fact 25.261.000  ->  +19,5 %  (NO pasa)
-      -- La causa es que el informe de compras de Tango trae el 26,7 % del costo
+      --   con el costo del export:  costo X  fact X  -> +X %  (pasa)
+      --   con el costo manual:      costo X fact X  ->  +X %  (NO pasa)
+      -- La causa es que el informe de compras de Tango trae el X % del costo
       -- que la auditoría manual le asigna al mes: la factura del proveedor se
       -- contabiliza bastante después que la venta. Mientras esa brecha exista,
       -- el markup calculado SOLO con el export dice que todo da ganancia.
