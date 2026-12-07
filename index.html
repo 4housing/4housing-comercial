@@ -144,6 +144,7 @@ tr.ver-child.hide{display:none;}
 .os-negociacion{background:#fbf1e0;color:#b3853a;}
 .os-ganada{background:#e6f1e3;color:#4f8a53;}
 .os-perdida{background:#f6ebea;color:#b0584f;}
+tr.opp-sel td{background:#f4f2ea;}
 .os-desestimada{background:#ededed;color:#9a9a9a;text-decoration:line-through;}
 .alta-sin_iniciar{background:#f1efe9;color:#9a9080;}
 .alta-en_tramite{background:#fbf1e0;color:#b3853a;}
@@ -1525,6 +1526,9 @@ const SB = {
   addOpp:      (o) => sbFetch('/oportunidades', {method:'POST', body: JSON.stringify(o)}).then(r=>r[0]),
   updateOpp:   (id,o) => sbFetch('/oportunidades?id=eq.'+id, {method:'PATCH', body: JSON.stringify(o)}).then(r=>r[0]),
   delOpp:      (id) => sbFetch('/oportunidades?id=eq.'+id, {method:'DELETE', prefer:'return=minimal'}),
+  // En lote (selección múltiple): devuelven las filas afectadas para poder avisar si RLS dejó alguna afuera.
+  updateOpps:  (ids,o) => sbFetch('/oportunidades?id=in.('+ids.join(',')+')', {method:'PATCH', body: JSON.stringify(o)}),
+  delOpps:     (ids) => sbFetch('/oportunidades?id=in.('+ids.join(',')+')', {method:'DELETE'}),
   // ---- Actividades ----
   listActs:    () => sbFetch('/actividades?select=*&order=fecha.desc'),
   addAct:      (a) => sbFetch('/actividades', {method:'POST', body: JSON.stringify(a)}).then(r=>r[0]),
@@ -2369,6 +2373,7 @@ VIEWS.quotes = function(){
         <button class="btn ghost" onclick="tblAutofit('#tblRental')">Auto-ajustar columnas</button>
       </div>
     </div>
+    ${oppSelHost(opps,'quotes')}
     <div class="card">
       ${hayAlgo? `<table class="grid" id="tblRental">
         <thead><tr>
@@ -2420,8 +2425,9 @@ VIEWS.quotes = function(){
 // Fila de una oportunidad de rental dentro de la lista de Rental (aún sin cotización)
 function rowOppRental(o){
   const estadoSel = STATES.map(s=>`<option value="${s.id}" ${s.id===o.state?'selected':''}>${s.label}</option>`).join('');
-  return `<tr class="opp-row clickable" data-id="${o.id}">
-    <td class="nowrap"><strong>${esc(o.ref||'—')}</strong> <span class="help" style="font-size:10px">oportunidad</span></td>
+  const chk = oppSelActiva ? `<input type="checkbox" class="opp-chk" data-oid="${o.id}" ${oppSel.has(o.id)?'checked':''} onclick="event.stopPropagation()" onchange="oppSelToggle(this.dataset.oid,this.checked)" title="Seleccionar para acciones en lote" style="margin:0 6px 0 0;vertical-align:-2px;cursor:pointer"> ` : '';
+  return `<tr class="opp-row clickable${oppSel.has(o.id)?' opp-sel':''}" data-id="${o.id}">
+    <td class="nowrap">${chk}<strong>${esc(o.ref||'—')}</strong> <span class="help" style="font-size:10px">oportunidad</span></td>
     <td>${esc(upperName(oppClientName(o)))}</td>
     <td>${esc(titleCase(o.comercial)||'—')}</td>
     <td class="nowrap"><select class="state-sel opp-state-sel" data-oid="${o.id}" onclick="event.stopPropagation()">${estadoSel}</select></td>
@@ -2431,6 +2437,92 @@ function rowOppRental(o){
     <td class="r nowrap" style="color:#94917f">—</td>
     <td></td>
   </tr>`;
+}
+
+// ---- Selección múltiple de oportunidades (Rental y Ventas) ----
+// Tildar varias OP de la lista y desestimarlas, cambiarles el estado, asignarles comercial o
+// eliminarlas de una vez. Solo las filas de oportunidad llevan tilde (las OE no).
+// La selección se limita a lo que la vista muestra: si un filtro oculta una OP tildada, se
+// destilda, así nunca se actúa sobre algo que no se está viendo.
+const oppSel = new Set();
+let oppSelVisibles = [];   // ids de las OP que muestra la vista actual
+let oppSelVista = '';      // 'quotes' | 'ventas': al cambiar de vista se limpia
+let oppSelActiva = false;  // hay OP en pantalla y el usuario puede editar la sección
+
+function oppSelHost(opps, vista){
+  if(oppSelVista!==vista){ oppSel.clear(); oppSelVista=vista; }
+  oppSelVisibles = opps.map(o=>o.id);
+  const vis = new Set(oppSelVisibles);
+  [...oppSel].forEach(id=>{ if(!vis.has(id)) oppSel.delete(id); });
+  oppSelActiva = opps.length>0 && comPuedeEditar(vista);
+  if(!oppSelActiva) return '';
+  return `<div id="oppBulk" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px">${oppSelBarHtml()}</div>`;
+}
+function oppSelBarHtml(){
+  const n=oppSel.size, tot=oppSelVisibles.length;
+  let h = `<label style="display:inline-flex;align-items:center;gap:7px;font-size:13px;cursor:pointer;color:var(--olive-deep)"><input type="checkbox" ${n>0&&n===tot?'checked':''} onchange="oppSelTodas(this.checked)" style="margin:0;cursor:pointer"> `
+    + (n ? `<span><strong>${n}</strong> oportunidad${n===1?'':'es'} seleccionada${n===1?'':'s'} de ${tot}</span>` : `<span>Seleccionar todas las oportunidades (${tot})</span>`)
+    + `</label>`;
+  if(n){
+    const sel = 'style="padding:7px 10px;border:1px solid var(--line-strong);border-radius:9px;font-size:13px;background:#fff;color:var(--olive-deep)"';
+    h += `<button class="btn ghost" style="min-height:34px;padding:7px 12px;color:#8a7a3a" onclick="oppBulkEstado('desestimada')">Desestimar</button>`
+      + `<select ${sel} onchange="const v=this.value;this.value='';if(v)oppBulkEstado(v);"><option value="">Cambiar estado…</option>${STATES.map(s=>`<option value="${s.id}">${esc(s.label)}</option>`).join('')}</select>`
+      + `<select ${sel} onchange="const v=this.value;this.value='';if(v)oppBulkComercial(v);"><option value="">Asignar comercial…</option>${COMERCIALES.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('')}<option value="__ninguno__">(sin comercial)</option></select>`
+      + `<button class="btn ghost" style="min-height:34px;padding:7px 12px;color:#b0584f" onclick="oppBulkEliminar()">Eliminar</button>`
+      + `<button class="btn ghost" style="min-height:34px;padding:7px 12px" onclick="oppSelTodas(false)">Limpiar selección</button>`;
+  }
+  return h;
+}
+function oppSelRefrescar(){
+  const b=document.getElementById('oppBulk'); if(b) b.innerHTML=oppSelBarHtml();
+  document.querySelectorAll('input.opp-chk').forEach(c=>{
+    c.checked=oppSel.has(c.dataset.oid);
+    const tr=c.closest('tr'); if(tr) tr.classList.toggle('opp-sel', c.checked);
+  });
+}
+function oppSelToggle(id,on){ if(on) oppSel.add(id); else oppSel.delete(id); oppSelRefrescar(); }
+function oppSelTodas(on){ oppSel.clear(); if(on) oppSelVisibles.forEach(id=>oppSel.add(id)); oppSelRefrescar(); }
+// Aplica un cambio a todas las OP tildadas, en tandas (la URL lleva los ids).
+async function oppBulkAplicar(fn){
+  const ids=[...oppSel]; let ok=0;
+  for(let i=0;i<ids.length;i+=80){ const r=await fn(ids.slice(i,i+80)); ok+=Array.isArray(r)?r.length:0; }
+  return { ids, ok };
+}
+function oppBulkFin(res, verbo){
+  oppSel.clear();
+  const falt = res.ids.length - res.ok;
+  toast(falt>0 ? `${res.ok} de ${res.ids.length} oportunidades ${verbo}. ${falt} no se pudieron (permisos).` : `${res.ok} oportunidad${res.ok===1?'':'es'} ${verbo}.`);
+}
+async function oppBulkEstado(estado){
+  const n=oppSel.size; if(!n) return;
+  const msg = estado==='desestimada'
+    ? `¿Desestimar ${n} oportunidad${n===1?'':'es'}? Quedan marcadas como no-oportunidad (no entran al pipeline ni a los indicadores). Se pueden reactivar una por una.`
+    : `¿Pasar ${n} oportunidad${n===1?'':'es'} a "${stLabel(estado)}"?` + (estado==='ganada' ? `\n\nSe va a crear el registro de cobranza de cada una, igual que al ganarlas de a una.` : '');
+  if(!confirm(msg)) return;
+  try{
+    const res = await oppBulkAplicar(ids=>SB.updateOpps(ids,{estado}));
+    await reloadDB();
+    if(estado==='ganada'){ for(const id of res.ids) await crearCobranzaDesdeOpp(id); }
+    oppBulkFin(res, estado==='desestimada' ? 'desestimadas' : 'actualizadas');
+    refreshCurrent();
+  }catch(e){ toast('Error: '+e.message); await reloadDB(); refreshCurrent(); }
+}
+async function oppBulkComercial(valor){
+  const n=oppSel.size; if(!n) return;
+  const comercial = valor==='__ninguno__' ? null : valor;
+  if(!confirm(comercial ? `¿Asignar ${n} oportunidad${n===1?'':'es'} a ${comercial}?` : `¿Dejar ${n} oportunidad${n===1?'':'es'} sin comercial asignado?`)) return;
+  try{
+    const res = await oppBulkAplicar(ids=>SB.updateOpps(ids,{comercial_asignado:comercial}));
+    oppBulkFin(res, 'reasignadas'); await reloadDB(); refreshCurrent();
+  }catch(e){ toast('Error: '+e.message); await reloadDB(); refreshCurrent(); }
+}
+async function oppBulkEliminar(){
+  const n=oppSel.size; if(!n) return;
+  if(!confirm(`¿Eliminar ${n} oportunidad${n===1?'':'es'}? Esta acción no se puede deshacer.\n\nSi solo no son oportunidades reales, conviene "Desestimar" (se puede revertir).`)) return;
+  try{
+    const res = await oppBulkAplicar(ids=>SB.delOpps(ids));
+    oppBulkFin(res, 'eliminadas'); await reloadDB(); refreshCurrent();
+  }catch(e){ toast('Error al eliminar: '+e.message); await reloadDB(); refreshCurrent(); }
 }
 
 function newOppRental(){
@@ -3764,6 +3856,7 @@ VIEWS.ventas = function(){
         <button class="btn ghost" onclick="tblAutofit('#tblVentas')">Auto-ajustar columnas</button>
       </div>
     </div>
+    ${oppSelHost(opps,'ventas')}
     <div class="card">
       ${hayAlgo? `<table class="grid" id="tblVentas">
         <thead><tr>
@@ -6243,6 +6336,7 @@ window.setOppVista=setOppVista;
 window.editProximoPaso=editProximoPaso; window.saveProximoPaso=saveProximoPaso;
 window.openAuditModal=openAuditModal;
 window.newOpp=newOpp; window.saveNewOpp=saveNewOpp; window.openOpp=openOpp; window.editOpp=editOpp;
+window.oppSelToggle=oppSelToggle; window.oppSelTodas=oppSelTodas; window.oppBulkEstado=oppBulkEstado; window.oppBulkComercial=oppBulkComercial; window.oppBulkEliminar=oppBulkEliminar;
 window.saveEditOpp=saveEditOpp; window.delOpp=delOpp; window.desestimarOpp=desestimarOpp; window.reactivarOpp=reactivarOpp; window.addActModal=addActModal; window.saveAct=saveAct;
 window.newProspecto=newProspecto; window.saveNewProspecto=saveNewProspecto; window.openProspecto=openProspecto;
 window.newOppVentas=newOppVentas; window.saveNewOppFrom=saveNewOppFrom; window.newOppRental=newOppRental;
