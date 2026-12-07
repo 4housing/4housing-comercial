@@ -1512,6 +1512,9 @@ const SB = {
   addQuote:    (q) => sbFetch('/cotizaciones', {method:'POST', body: JSON.stringify(q)}).then(r=>r[0]),
   updateQuote: (id,q) => sbFetch('/cotizaciones?id=eq.'+id, {method:'PATCH', body: JSON.stringify(q)}).then(r=>r[0]),
   delQuote:    (id) => sbFetch('/cotizaciones?id=eq.'+id, {method:'DELETE', prefer:'return=minimal'}),
+  // En lote (selección múltiple): devuelven las filas afectadas.
+  updateQuotes:(ids,q) => sbFetch('/cotizaciones?id=in.('+ids.join(',')+')', {method:'PATCH', body: JSON.stringify(q)}),
+  delQuotes:   (ids) => sbFetch('/cotizaciones?id=in.('+ids.join(',')+')', {method:'DELETE'}),
   // ---- Cierres mensuales de indicadores ----
   listCierres: () => sbFetch('/cierres_mensuales?select=*&order=periodo.desc'),
   addCierre:   (c) => sbFetch('/cierres_mensuales', {method:'POST', body: JSON.stringify(c), prefer:'return=minimal'}),
@@ -2373,7 +2376,7 @@ VIEWS.quotes = function(){
         <button class="btn ghost" onclick="tblAutofit('#tblRental')">Auto-ajustar columnas</button>
       </div>
     </div>
-    ${oppSelHost(opps,'quotes')}
+    ${oppSelHost(opps,groups,'quotes')}
     <div class="card">
       ${hayAlgo? `<table class="grid" id="tblRental">
         <thead><tr>
@@ -2425,8 +2428,8 @@ VIEWS.quotes = function(){
 // Fila de una oportunidad de rental dentro de la lista de Rental (aún sin cotización)
 function rowOppRental(o){
   const estadoSel = STATES.map(s=>`<option value="${s.id}" ${s.id===o.state?'selected':''}>${s.label}</option>`).join('');
-  const chk = oppSelActiva ? `<input type="checkbox" class="opp-chk" data-oid="${o.id}" ${oppSel.has(o.id)?'checked':''} onclick="event.stopPropagation()" onchange="oppSelToggle(this.dataset.oid,this.checked)" title="Seleccionar para acciones en lote" style="margin:0 6px 0 0;vertical-align:-2px;cursor:pointer"> ` : '';
-  return `<tr class="opp-row clickable${oppSel.has(o.id)?' opp-sel':''}" data-id="${o.id}">
+  const chk = selChk('op:'+o.id);
+  return `<tr class="opp-row clickable${oppSel.has('op:'+o.id)?' opp-sel':''}" data-id="${o.id}">
     <td class="nowrap">${chk}<strong>${esc(o.ref||'—')}</strong> <span class="help" style="font-size:10px">oportunidad</span></td>
     <td>${esc(upperName(oppClientName(o)))}</td>
     <td>${esc(titleCase(o.comercial)||'—')}</td>
@@ -2439,34 +2442,47 @@ function rowOppRental(o){
   </tr>`;
 }
 
-// ---- Selección múltiple de oportunidades (Rental y Ventas) ----
-// Tildar varias OP de la lista y desestimarlas, cambiarles el estado, asignarles comercial o
-// eliminarlas de una vez. Solo las filas de oportunidad llevan tilde (las OE no).
-// La selección se limita a lo que la vista muestra: si un filtro oculta una OP tildada, se
-// destilda, así nunca se actúa sobre algo que no se está viendo.
+// ---- Selección múltiple en Cotizaciones (Rental y Ventas) ----
+// Tildar varias filas, oportunidades (OP) y ofertas económicas (OE), y desestimarlas,
+// cambiarles el estado, asignarles comercial o eliminarlas de una vez.
+// Claves: 'op:<id>' y 'oe:<id>'. En las OE el tilde va en la fila principal de la oferta
+// (su versión más reciente); las versiones anteriores no llevan tilde.
+// La selección se limita a lo que la vista muestra: si un filtro oculta una fila tildada,
+// se destilda, así nunca se actúa sobre algo que no se está viendo.
 const oppSel = new Set();
-let oppSelVisibles = [];   // ids de las OP que muestra la vista actual
+let oppSelVisibles = [];   // claves de las filas que muestra la vista actual
 let oppSelVista = '';      // 'quotes' | 'ventas': al cambiar de vista se limpia
-let oppSelActiva = false;  // hay OP en pantalla y el usuario puede editar la sección
+let oppSelActiva = false;  // hay filas en pantalla y el usuario puede editar la sección
 
-function oppSelHost(opps, vista){
+function selChk(key){
+  if(!oppSelActiva) return '';
+  return `<input type="checkbox" class="opp-chk" data-key="${key}" ${oppSel.has(key)?'checked':''} onclick="event.stopPropagation()" onchange="oppSelToggle(this.dataset.key,this.checked)" title="Seleccionar para acciones en lote" style="margin:0 6px 0 0;vertical-align:-2px;cursor:pointer"> `;
+}
+function oppSelHost(opps, groups, vista){
   if(oppSelVista!==vista){ oppSel.clear(); oppSelVista=vista; }
-  oppSelVisibles = opps.map(o=>o.id);
+  oppSelVisibles = opps.map(o=>'op:'+o.id).concat((groups||[]).map(g=>'oe:'+g.main.id));
   const vis = new Set(oppSelVisibles);
-  [...oppSel].forEach(id=>{ if(!vis.has(id)) oppSel.delete(id); });
-  oppSelActiva = opps.length>0 && comPuedeEditar(vista);
+  [...oppSel].forEach(k=>{ if(!vis.has(k)) oppSel.delete(k); });
+  oppSelActiva = oppSelVisibles.length>0 && comPuedeEditar(vista);
   if(!oppSelActiva) return '';
   return `<div id="oppBulk" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px">${oppSelBarHtml()}</div>`;
 }
+function selIds(tipo){ return [...oppSel].filter(k=>k.startsWith(tipo+':')).map(k=>k.slice(tipo.length+1)); }
+function selResumen(){
+  const nOp=selIds('op').length, nOe=selIds('oe').length, partes=[];
+  if(nOp) partes.push(nOp+' oportunidad'+(nOp===1?'':'es'));
+  if(nOe) partes.push(nOe+' oferta'+(nOe===1?'':'s')+' económica'+(nOe===1?'':'s'));
+  return partes.join(' y ');
+}
 function oppSelBarHtml(){
-  const n=oppSel.size, tot=oppSelVisibles.length;
+  const n=oppSel.size, tot=oppSelVisibles.length, nOp=selIds('op').length;
   let h = `<label style="display:inline-flex;align-items:center;gap:7px;font-size:13px;cursor:pointer;color:var(--olive-deep)"><input type="checkbox" ${n>0&&n===tot?'checked':''} onchange="oppSelTodas(this.checked)" style="margin:0;cursor:pointer"> `
-    + (n ? `<span><strong>${n}</strong> oportunidad${n===1?'':'es'} seleccionada${n===1?'':'s'} de ${tot}</span>` : `<span>Seleccionar todas las oportunidades (${tot})</span>`)
+    + (n ? `<span><strong>${n}</strong> de ${tot} seleccionada${n===1?'':'s'} <span style="color:#94917f">(${esc(selResumen())})</span></span>` : `<span>Seleccionar todas (${tot})</span>`)
     + `</label>`;
   if(n){
     const sel = 'style="padding:7px 10px;border:1px solid var(--line-strong);border-radius:9px;font-size:13px;background:#fff;color:var(--olive-deep)"';
-    h += `<button class="btn ghost" style="min-height:34px;padding:7px 12px;color:#8a7a3a" onclick="oppBulkEstado('desestimada')">Desestimar</button>`
-      + `<select ${sel} onchange="const v=this.value;this.value='';if(v)oppBulkEstado(v);"><option value="">Cambiar estado…</option>${STATES.map(s=>`<option value="${s.id}">${esc(s.label)}</option>`).join('')}</select>`
+    if(nOp) h += `<button class="btn ghost" style="min-height:34px;padding:7px 12px;color:#8a7a3a" onclick="oppBulkEstado('desestimada')" title="Solo aplica a las oportunidades (las OE no tienen ese estado)">Desestimar</button>`;
+    h += `<select ${sel} onchange="const v=this.value;this.value='';if(v)oppBulkEstado(v);"><option value="">Cambiar estado…</option>${STATES.map(s=>`<option value="${s.id}">${esc(s.label)}</option>`).join('')}</select>`
       + `<select ${sel} onchange="const v=this.value;this.value='';if(v)oppBulkComercial(v);"><option value="">Asignar comercial…</option>${COMERCIALES.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('')}<option value="__ninguno__">(sin comercial)</option></select>`
       + `<button class="btn ghost" style="min-height:34px;padding:7px 12px;color:#b0584f" onclick="oppBulkEliminar()">Eliminar</button>`
       + `<button class="btn ghost" style="min-height:34px;padding:7px 12px" onclick="oppSelTodas(false)">Limpiar selección</button>`;
@@ -2476,53 +2492,138 @@ function oppSelBarHtml(){
 function oppSelRefrescar(){
   const b=document.getElementById('oppBulk'); if(b) b.innerHTML=oppSelBarHtml();
   document.querySelectorAll('input.opp-chk').forEach(c=>{
-    c.checked=oppSel.has(c.dataset.oid);
+    c.checked=oppSel.has(c.dataset.key);
     const tr=c.closest('tr'); if(tr) tr.classList.toggle('opp-sel', c.checked);
   });
 }
-function oppSelToggle(id,on){ if(on) oppSel.add(id); else oppSel.delete(id); oppSelRefrescar(); }
-function oppSelTodas(on){ oppSel.clear(); if(on) oppSelVisibles.forEach(id=>oppSel.add(id)); oppSelRefrescar(); }
-// Aplica un cambio a todas las OP tildadas, en tandas (la URL lleva los ids).
-async function oppBulkAplicar(fn){
-  const ids=[...oppSel]; let ok=0;
+function oppSelToggle(key,on){ if(on) oppSel.add(key); else oppSel.delete(key); oppSelRefrescar(); }
+function oppSelTodas(on){ oppSel.clear(); if(on) oppSelVisibles.forEach(k=>oppSel.add(k)); oppSelRefrescar(); }
+// Aplica fn en tandas (la URL lleva los ids) y cuenta las filas que la base realmente tocó.
+async function enTandas(ids, fn){
+  let ok=0;
   for(let i=0;i<ids.length;i+=80){ const r=await fn(ids.slice(i,i+80)); ok+=Array.isArray(r)?r.length:0; }
-  return { ids, ok };
+  return ok;
 }
-function oppBulkFin(res, verbo){
+// Todas las versiones de la oferta a la que pertenece la OE (mismo número, misma unidad).
+function familiaOE(q){ const u=(q.unidad==='ventas')?'ventas':'rental'; return DB.quotes.filter(x=>x.seq===q.seq && ((x.unidad==='ventas')?'ventas':'rental')===u); }
+function errBulk(e){
+  const m=String(e && e.message || e);
+  if(/23503|foreign key/i.test(m)) return 'La base no deja borrar oportunidades que tienen mails, actividades o prospectos vinculados. Falta correr en Supabase el SQL sql/2026-12-07-oportunidades-borrado-con-vinculos.sql.';
+  return m;
+}
+async function oppBulkTerminar(lineas){
   oppSel.clear();
-  const falt = res.ids.length - res.ok;
-  toast(falt>0 ? `${res.ok} de ${res.ids.length} oportunidades ${verbo}. ${falt} no se pudieron (permisos).` : `${res.ok} oportunidad${res.ok===1?'':'es'} ${verbo}.`);
+  await reloadDB(); refreshCurrent();
+  const txt = lineas.filter(Boolean).join(' · ');
+  toast(txt);
+  if(lineas.some(l=>/no se pudo|no se pudieron|salteada/i.test(l||''))) alert(lineas.filter(Boolean).join('\n'));
 }
 async function oppBulkEstado(estado){
-  const n=oppSel.size; if(!n) return;
-  const msg = estado==='desestimada'
-    ? `¿Desestimar ${n} oportunidad${n===1?'':'es'}? Quedan marcadas como no-oportunidad (no entran al pipeline ni a los indicadores). Se pueden reactivar una por una.`
-    : `¿Pasar ${n} oportunidad${n===1?'':'es'} a "${stLabel(estado)}"?` + (estado==='ganada' ? `\n\nSe va a crear el registro de cobranza de cada una, igual que al ganarlas de a una.` : '');
+  const opIds=selIds('op'), oeIds=estado==='desestimada' ? [] : selIds('oe');
+  const oeIgnoradas = estado==='desestimada' ? selIds('oe').length : 0;
+  if(!opIds.length && !oeIds.length) return;
+  const que = [opIds.length?opIds.length+' oportunidad'+(opIds.length===1?'':'es'):'', oeIds.length?oeIds.length+' OE':''].filter(Boolean).join(' y ');
+  let msg = estado==='desestimada'
+    ? `¿Desestimar ${que}? Quedan marcadas como no-oportunidad (no entran al pipeline ni a los indicadores). Se pueden reactivar una por una.`
+      + (oeIgnoradas ? `\n\nLas ${oeIgnoradas} OE seleccionadas no se tocan: las ofertas no tienen estado "desestimada".` : '')
+    : `¿Pasar ${que} a "${stLabel(estado)}"?`
+      + (oeIds.length ? `\n\nEn las OE cambia la versión más reciente de cada oferta.` : '')
+      + (estado==='ganada' ? `\n\nSe crea el registro de cobranza de cada una, igual que al ganarlas de a una.` : '');
   if(!confirm(msg)) return;
+  const lineas=[];
   try{
-    const res = await oppBulkAplicar(ids=>SB.updateOpps(ids,{estado}));
-    await reloadDB();
-    if(estado==='ganada'){ for(const id of res.ids) await crearCobranzaDesdeOpp(id); }
-    oppBulkFin(res, estado==='desestimada' ? 'desestimadas' : 'actualizadas');
-    refreshCurrent();
-  }catch(e){ toast('Error: '+e.message); await reloadDB(); refreshCurrent(); }
+    if(opIds.length){
+      const ok = await enTandas(opIds, ids=>SB.updateOpps(ids,{estado}));
+      lineas.push(`${ok} oportunidad${ok===1?'':'es'} ${estado==='desestimada'?'desestimada':'actualizada'}${ok===1?'':'s'}`);
+      if(ok<opIds.length) lineas.push(`${opIds.length-ok} oportunidad(es) no se pudieron actualizar (permisos)`);
+    }
+    let oeOk=[], previos={};
+    if(oeIds.length){
+      const qs = oeIds.map(id=>DB.quotes.find(x=>x.id===id)).filter(Boolean);
+      qs.forEach(q=>previos[q.id]=q.state);
+      let aplicar = qs;
+      if(estado==='ganada'){
+        const faltan = qs.filter(q=>cstFaltaParaGanar(q).length);
+        aplicar = qs.filter(q=>!cstFaltaParaGanar(q).length);
+        if(faltan.length) lineas.push(`${faltan.length} OE salteada(s) por falta de costeo o cantidad de módulos: ${faltan.map(q=>q.ref).join(', ')}`);
+      }
+      if(aplicar.length){
+        const patch = {estado, updated_at:new Date().toISOString()};
+        if(estado==='enviada') patch.fecha_envio = new Date().toISOString(); // mismo criterio que setQuoteState
+        const ok = await enTandas(aplicar.map(q=>q.id), ids=>SB.updateQuotes(ids,patch));
+        oeOk = aplicar.map(q=>q.id);
+        lineas.push(`${ok} OE actualizada${ok===1?'':'s'}`);
+        if(ok<aplicar.length) lineas.push(`${aplicar.length-ok} OE no se pudieron actualizar (permisos)`);
+      }
+    }
+    if(estado==='ganada'){
+      await reloadDB();
+      for(const id of opIds) await crearCobranzaDesdeOpp(id);
+      for(const id of oeOk){
+        await crearCobranzaDesdeQuote(id);
+        const q=DB.quotes.find(x=>x.id===id);
+        if(q && q.unidad==='ventas' && previos[id]!=='ganada') notificarProyectoGanado(q);
+      }
+    }
+  }catch(e){ lineas.push('Error: '+errBulk(e)); }
+  await oppBulkTerminar(lineas);
 }
 async function oppBulkComercial(valor){
-  const n=oppSel.size; if(!n) return;
+  const opIds=selIds('op'), oeIds=selIds('oe');
+  if(!opIds.length && !oeIds.length) return;
   const comercial = valor==='__ninguno__' ? null : valor;
-  if(!confirm(comercial ? `¿Asignar ${n} oportunidad${n===1?'':'es'} a ${comercial}?` : `¿Dejar ${n} oportunidad${n===1?'':'es'} sin comercial asignado?`)) return;
+  if(!confirm((comercial ? `¿Asignar ${selResumen()} a ${comercial}?` : `¿Dejar ${selResumen()} sin comercial asignado?`)
+    + (oeIds.length ? `\n\nEn las OE se cambia en todas las versiones de la oferta.` : ''))) return;
+  const lineas=[];
   try{
-    const res = await oppBulkAplicar(ids=>SB.updateOpps(ids,{comercial_asignado:comercial}));
-    oppBulkFin(res, 'reasignadas'); await reloadDB(); refreshCurrent();
-  }catch(e){ toast('Error: '+e.message); await reloadDB(); refreshCurrent(); }
+    if(opIds.length){
+      const ok = await enTandas(opIds, ids=>SB.updateOpps(ids,{comercial_asignado:comercial}));
+      lineas.push(`${ok} oportunidad${ok===1?'':'es'} reasignada${ok===1?'':'s'}`);
+      if(ok<opIds.length) lineas.push(`${opIds.length-ok} oportunidad(es) no se pudieron reasignar (permisos)`);
+    }
+    if(oeIds.length){
+      const vers = [...new Set(oeIds.flatMap(id=>{ const q=DB.quotes.find(x=>x.id===id); return q?familiaOE(q).map(x=>x.id):[]; }))];
+      const ok = await enTandas(vers, ids=>SB.updateQuotes(ids,{comercial, updated_at:new Date().toISOString()}));
+      lineas.push(`${oeIds.length} OE reasignada${oeIds.length===1?'':'s'} (${ok} versión(es))`);
+      if(ok<vers.length) lineas.push(`${vers.length-ok} versión(es) de OE no se pudieron reasignar (permisos)`);
+    }
+  }catch(e){ lineas.push('Error: '+errBulk(e)); }
+  await oppBulkTerminar(lineas);
 }
 async function oppBulkEliminar(){
-  const n=oppSel.size; if(!n) return;
-  if(!confirm(`¿Eliminar ${n} oportunidad${n===1?'':'es'}? Esta acción no se puede deshacer.\n\nSi solo no son oportunidades reales, conviene "Desestimar" (se puede revertir).`)) return;
+  const opIds=selIds('op'), oeIds=selIds('oe');
+  if(!opIds.length && !oeIds.length) return;
+  // OE: se borra la oferta completa (todas sus versiones) y su OP de origen, como al
+  // eliminar la única versión desde la ficha. Las que tienen alguna versión ganada se
+  // saltean: ya generaron cobranza/proyecto.
+  const fams = oeIds.map(id=>DB.quotes.find(x=>x.id===id)).filter(Boolean).map(familiaOE);
+  const conGanada = fams.filter(f=>f.some(x=>x.state==='ganada'));
+  const borrables = fams.filter(f=>!f.some(x=>x.state==='ganada'));
+  let msg = `¿Eliminar ${selResumen()}? Esta acción no se puede deshacer.`;
+  if(oeIds.length) msg += `\n\nDe cada OE se borran TODAS sus versiones y la oportunidad de origen, si tiene.`;
+  if(conGanada.length) msg += `\n\n${conGanada.length} OE con alguna versión GANADA no se borran (ya generaron cobranza/proyecto).`;
+  if(opIds.length) msg += `\n\nSi las oportunidades solo no son reales, conviene "Desestimar" (se puede revertir).`;
+  if(!confirm(msg)) return;
+  if(oeIds.length && !confirm('Se van a borrar ofertas económicas completas. ¿Confirmás?')) return;
+  const lineas=[];
+  if(conGanada.length) lineas.push(`${conGanada.length} OE salteada(s) por tener versión ganada: ${conGanada.map(f=>refBase(f[0])).join(', ')}`);
   try{
-    const res = await oppBulkAplicar(ids=>SB.delOpps(ids));
-    oppBulkFin(res, 'eliminadas'); await reloadDB(); refreshCurrent();
-  }catch(e){ toast('Error al eliminar: '+e.message); await reloadDB(); refreshCurrent(); }
+    const versIds = [...new Set(borrables.flatMap(f=>f.map(x=>x.id)))];
+    const versSet = new Set(versIds);
+    const opOrigen = DB.opps.filter(o=>o.cotizacionId && versSet.has(o.cotizacionId)).map(o=>o.id);
+    const opTodas = [...new Set(opIds.concat(opOrigen))];
+    if(opTodas.length){
+      const ok = await enTandas(opTodas, ids=>SB.delOpps(ids));
+      lineas.push(`${ok} oportunidad${ok===1?'':'es'} eliminada${ok===1?'':'s'}`);
+      if(ok<opTodas.length) lineas.push(`${opTodas.length-ok} oportunidad(es) no se pudieron eliminar (permisos)`);
+    }
+    if(versIds.length){
+      const ok = await enTandas(versIds, ids=>SB.delQuotes(ids));
+      lineas.push(`${borrables.length} OE eliminada${borrables.length===1?'':'s'} (${ok} versión(es))`);
+      if(ok<versIds.length) lineas.push(`${versIds.length-ok} versión(es) de OE no se pudieron eliminar (permisos)`);
+    }
+  }catch(e){ lineas.push('Error: '+errBulk(e)); }
+  await oppBulkTerminar(lineas);
 }
 
 function newOppRental(){
@@ -2592,8 +2693,8 @@ function rowQuote(x, o){
          ${ICO.chev}<b>${esc(refBase(x))}</b><span class="ver-count">${o.count}</span>
        </span>${origenTag}`
     : `<b>${esc(x.ref)}</b>${origenTag}`;
-  return `<tr class="clickable ${o.multi?'ver-main ver-grp':''} ${o.open?'open':''}" ${o.multi?`data-key="${o.groupKey}"`:''} onclick="editQuote('${x.id}')">
-    <td class="nowrap">${refCell}${o.multi?`<div><span class="ver-badge">VER${String(ver).padStart(2,'0')}</span></div>`:''}</td>
+  return `<tr class="clickable ${o.multi?'ver-main ver-grp':''} ${o.open?'open':''}${oppSel.has('oe:'+x.id)?' opp-sel':''}" ${o.multi?`data-key="${o.groupKey}"`:''} onclick="editQuote('${x.id}')">
+    <td class="nowrap">${selChk('oe:'+x.id)}${refCell}${o.multi?`<div><span class="ver-badge">VER${String(ver).padStart(2,'0')}</span></div>`:''}</td>
     <td>${esc(upperName(x.client)||'—')}</td>
     <td>${esc(titleCase(x.comercial)||'—')}</td>
     <td class="nowrap" onclick="event.stopPropagation()">
@@ -3547,7 +3648,7 @@ async function delOpp(id){
   try{
     await SB.delOpp(id);
     await reloadDB(); closeModal(); toast('Oportunidad eliminada'); refreshCurrent();
-  }catch(e){ toast('Error al eliminar: '+e.message); }
+  }catch(e){ toast('Error al eliminar: '+errBulk(e)); }
 }
 async function desestimarOpp(id){
   if(!confirm('¿Desestimar esta oportunidad? Quedará marcada como no-oportunidad (no entra al pipeline ni a los indicadores). Podés reactivarla luego.')) return;
@@ -3856,7 +3957,7 @@ VIEWS.ventas = function(){
         <button class="btn ghost" onclick="tblAutofit('#tblVentas')">Auto-ajustar columnas</button>
       </div>
     </div>
-    ${oppSelHost(opps,'ventas')}
+    ${oppSelHost(opps,groups,'ventas')}
     <div class="card">
       ${hayAlgo? `<table class="grid" id="tblVentas">
         <thead><tr>
