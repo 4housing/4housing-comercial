@@ -160,6 +160,18 @@ Reemplaza procesos manuales y se conecta con el ERP **Tango Delta 5 (Axoft)**.
 
 ## Estado actual (features completadas)
 
+- **Plan de cobro + Cobranzas en Administración (dic 2026).** Comercial es la ÚNICA
+  fuente del dato de venta y cobro. Para ganar una OE de Ventas es obligatorio el
+  plan de cobro (`cobro_plan`, `sql/2026-12-16-plan-de-cobro.sql`): una fila por
+  cobro con %, monto, fecha estimada, condición, TC, garantía y entidad facturante.
+  Lo guarda la RPC `cobro_plan_guardar` (atómica, valida 100 %, motivo + historial
+  si ya está ganada) y un trigger en `cotizaciones` impide ganar sin plan aunque se
+  saltee la app. **La sección Cobranzas ya no está en el CRM**: se mudó a
+  `4housing-adminfin` (sección «Cobranzas»). El CRM solo crea la cobranza al ganar
+  (`crearCobranzaDesdeOpp` / `crearCobranzaDesdeQuote`) y la sigue leyendo para no
+  duplicarla; pagos, adicionales, gestiones y factura los edita solo Administración
+  (RLS, `4housing-adminfin/sql/2026-12_cobranzas_desde_comercial.sql`).
+
 - **Indicadores** (menú Rental): la app de rental-dashboard, que vivía en otro
   repo y se deployaba a Vercel, ahora es una vista nativa del CRM. Antes el menú
   tenía un `<a>` que abría `rental-dashboard-xi.vercel.app` en otra pestaña, con
