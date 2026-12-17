@@ -5536,7 +5536,11 @@ function planDesfasado(q){ const filas=planDeQuote(q.id); if(!filas.length) retu
 function planCondTxt(r){ return r.condicion==='contado' ? 'contado' : `a ${r.dias} días de factura`; }
 function planLineaTxt(r, sym){
   const _t=planTipoLbl(r.tipo), _d=String(r.descripcion||'');   // sin repetir el tipo si la descripción ya lo trae
-  return `${_d ? (_d.toLowerCase().startsWith(_t.toLowerCase()) ? _d : _t+' · '+_d) : _t} — ${fmtPct(r.porcentaje)}% · ${fechaDMY(r.fecha_estimada)} · ${planCondTxt(r)} · factura ${planEntidadNombre(r.entidad_id)}`
+  // dicho siempre igual: «— 30 % del contrato» o, si descuenta anticipo, «— avance 40 % del contrato, menos anticipo → cobra 28 %»
+  let pct = `${fmtPct(r.porcentaje)} % del contrato`;
+  if(r.bruto!=null && !r.hito){ const tot=planDeQuote(r.cotizacion_id).reduce((a,x)=>a+Number(x.monto||0),0);
+    if(tot>0) pct = `avance ${fmtPct(r.bruto/tot*100)} % del contrato, menos anticipo → cobra ${fmtPct(r.porcentaje)} %`; }
+  return `${_d ? (_d.toLowerCase().startsWith(_t.toLowerCase()) ? _d : _t+' · '+_d) : _t} — ${pct} · ${fechaDMY(r.fecha_estimada)} · ${planCondTxt(r)} · factura ${planEntidadNombre(r.entidad_id)}`
     + (r.tc_criterio?` · TC: ${r.tc_criterio}`:'') + (r.garantia?` · garantía: ${r.garantia}`:'')
     + (r.bruto!=null ? ` · bruto ${fmt(r.bruto)}${r.bruto_directo||r.bruto_indirecto?` (directo ${fmt(r.bruto_directo||0)} + indirecto ${fmt(r.bruto_indirecto||0)})`:''} − anticipo ${fmt(r.descuento_anticipo||0)}` : '');
 }
