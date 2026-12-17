@@ -1547,7 +1547,8 @@ const SB = {
   listCobroPlan:      () => SB._fetchAll('/cobro_plan?select=*&order=cotizacion_id,orden'),
   listCobroEntidades: () => sbFetch('/cobro_entidades?select=*&activa=eq.true&order=nombre'),
   listCobroHist:      (cotId) => sbFetch('/cobro_plan_historial?select=*&cotizacion_id=eq.'+cotId+'&order=creado_en.desc'),
-  guardarCobroPlan:   (cotId, filas, motivo) => sbFetch('/rpc/cobro_plan_guardar', {method:'POST', body: JSON.stringify({p_cotizacion:cotId, p_filas:filas, p_motivo:motivo||null})}),
+  guardarCobroPlan:   (cotId, filas, motivo, esquema) => sbFetch('/rpc/cobro_plan_guardar', {method:'POST', body: JSON.stringify({p_cotizacion:cotId, p_filas:filas, p_motivo:motivo||null, p_esquema:esquema||null})}),
+  getCobroEsquema:    (cotId) => sbFetch('/cobro_esquema?select=config&cotizacion_id=eq.'+cotId),
   linkCobroPlanCobranza: (cotId, cobId) => sbFetch('/cobro_plan?cotizacion_id=eq.'+cotId+'&cobranza_id=is.null', {method:'PATCH', body: JSON.stringify({cobranza_id:cobId}), prefer:'return=minimal'}),
   addCobranza:  (c) => sbFetch('/cobranzas', {method:'POST', body: JSON.stringify(c)}).then(r=>r[0]),
   updateCobranza:(id,c) => sbFetch('/cobranzas?id=eq.'+id, {method:'PATCH', body: JSON.stringify(c)}).then(r=>r[0]),
@@ -5492,6 +5493,7 @@ const PLAN_TIPOS = [
   {id:'anticipo',      lbl:'Anticipo'},
   {id:'certificacion', lbl:'Certificación'},
   {id:'hito',          lbl:'Hito (planta / entrega / montaje)'},
+  {id:'movilizacion',  lbl:'Movilización'},
   {id:'saldo',         lbl:'Saldo'}
 ];
 const planTipoLbl = id => ((PLAN_TIPOS.find(t=>t.id===id)||{}).lbl||id).replace(/ \(.*\)$/,'');
@@ -5507,7 +5509,8 @@ function planCompleto(q){
 function planCondTxt(r){ return r.condicion==='contado' ? 'contado' : `a ${r.dias} días de factura`; }
 function planLineaTxt(r, sym){
   return `${planTipoLbl(r.tipo)}${r.descripcion?' · '+r.descripcion:''} — ${fmtPct(r.porcentaje)}% · ${fechaDMY(r.fecha_estimada)} · ${planCondTxt(r)} · factura ${planEntidadNombre(r.entidad_id)}`
-    + (r.tc_criterio?` · TC: ${r.tc_criterio}`:'') + (r.garantia?` · garantía: ${r.garantia}`:'');
+    + (r.tc_criterio?` · TC: ${r.tc_criterio}`:'') + (r.garantia?` · garantía: ${r.garantia}`:'')
+    + (r.bruto!=null ? ` · bruto ${fmt(r.bruto)}${r.bruto_directo||r.bruto_indirecto?` (directo ${fmt(r.bruto_directo||0)} + indirecto ${fmt(r.bruto_indirecto||0)})`:''} − anticipo ${fmt(r.descuento_anticipo||0)}` : '');
 }
 function fmtPct(v){ return Number(v||0).toLocaleString('es-AR',{maximumFractionDigits:2}); }
 // Texto corto para el campo "Forma de pago" de la oferta (lo que ve el cliente en el PDF).
@@ -5537,22 +5540,24 @@ function planCardHtml(q){
 // ---- Editor (modal) ----
 let PLAN_ED = null; // {cotId, total, moneda, ganada, filas:[...], volver}
 function planQuoteActual(cotId){ return (typeof CUR!=='undefined' && CUR && CUR.id===cotId) ? CUR : DB.quotes.find(x=>x.id===cotId); }
-function planAbrir(cotId, opts){
+async function planAbrir(cotId, opts){
   const q = planQuoteActual(cotId); if(!q){ toast('No encontré la OE.'); return; }
+  let esq=null; try{ const r=await SB.getCobroEsquema(cotId); esq=(Array.isArray(r)&&r[0]&&r[0].config)||null; }catch(_){ }
   const total = quoteTotal(q);
   if(!(total>0)){ toast('La OE no tiene total: cargá los ítems antes del plan de cobro.'); return; }
   const ent0 = (DB.cobroEntidades[0]||{}).id || '';
   const filas = planDeQuote(cotId).map(r=>({...r, fecha_estimada:r.fecha_estimada||'', dias:r.dias==null?'':r.dias}));
   PLAN_ED = { cotId, total, moneda:q.currency||'USD', ganada:(DB.quotes.find(x=>x.id===cotId)||{}).state==='ganada',
     filas: filas.length ? filas : [{tipo:'anticipo', descripcion:'', porcentaje:'', fecha_estimada:'', condicion:'contado', dias:'', tc_criterio:'', garantia:'', entidad_id:ent0, estado:'pendiente'}],
-    ref:q.ref||'', volver:(opts&&opts.volver)||null };
+    ref:q.ref||'', volver:(opts&&opts.volver)||null,
+    modo: esq&&esq.modo==='hitos' ? 'hitos' : 'simple', esq: esq&&esq.modo==='hitos' ? esq : null };
   planRender();
 }
 function planRender(){
   const P=PLAN_ED, sym=curSym(P.moneda);
   const suma = P.filas.reduce((a,r)=>a+(Number(r.porcentaje)||0),0);
   const inp = 'style="padding:6px 8px;border:1px solid var(--line-strong);border-radius:7px;font-size:12.5px;background:#fff;min-width:0"';
-  const entOpts = sel => DB.cobroEntidades.map(e=>`<option value="${esc(e.id)}" ${e.id===sel?'selected':''}>${esc(e.nombre)}</option>`).join('');
+  const entOpts = sel => planEntOpts(sel);
   const filasHtml = P.filas.map((r,i)=>`
     <div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;background:#fbfaf4">
       <div style="display:grid;grid-template-columns:1.2fr 1.6fr .7fr 1fr 1fr auto;gap:8px;align-items:center">
@@ -5566,13 +5571,26 @@ function planRender(){
       <div style="display:grid;grid-template-columns:1fr .6fr 1.4fr 1.6fr 1.2fr;gap:8px;align-items:center;margin-top:8px">
         <select ${inp} onchange="planSet(${i},'condicion',this.value,true)"><option value="contado" ${r.condicion==='contado'?'selected':''}>Contado</option><option value="dias_factura" ${r.condicion==='dias_factura'?'selected':''}>A N días de factura</option></select>
         <input ${inp} type="number" min="0" max="365" placeholder="días" value="${esc(String(r.dias??''))}" ${r.condicion==='dias_factura'?'':'disabled'} onchange="planSet(${i},'dias',this.value)">
-        <select ${inp} title="Entidad que factura este cobro" onchange="planSet(${i},'entidad_id',this.value)">${entOpts(r.entidad_id)}</select>
+        <select ${inp} title="Entidad que factura este cobro" onchange="planEntidadCambio(this, v=>planSet(${i},'entidad_id',v))">${entOpts(r.entidad_id)}</select>
         <input ${inp} placeholder="Criterio de TC (ej. BNA divisa vendedor último día hábil)" value="${esc(r.tc_criterio||'')}" onchange="planSet(${i},'tc_criterio',this.value)">
         <input ${inp} placeholder="Garantía (ej. póliza de caución)" value="${esc(r.garantia||'')}" onchange="planSet(${i},'garantia',this.value)">
       </div>
     </div>`).join('');
   const ok = Math.abs(suma-100)<=0.01;
-  const body = `
+  const modoBtn = (m,l) => `<button class="btn ${P.modo===m?'':'ghost'} sm" onclick="planModo('${m}')">${l}</button>`;
+  const modoBar = `<div style="display:flex;gap:6px;align-items:center;margin-bottom:12px"><span class="help">Forma de pago:</span>${modoBtn('simple','Plan simple')}${modoBtn('hitos','Contrato por hitos (directos / indirectos)')}</div>`;
+  const pie = (P.ganada ? `<div class="field" style="margin-top:12px"><label>Motivo del cambio <span class="help" style="font-weight:400">(obligatorio: la OE ya está ganada, queda en el historial)</span></label><input id="planMotivo" placeholder="Ej.: el cliente pidió pasar el anticipo a enero"></div>` : '')
+    + `<div id="planHist" style="margin-top:10px"><button class="btn ghost sm" onclick="planVerHistorial()">Ver historial de cambios</button></div>`;
+  const motivoPrevio = (document.getElementById('planMotivo')||{}).value || '';
+  if(P.modo==='hitos'){
+    openModal('Plan de cobro', modoBar + planHitosHtml() + pie,
+      `<button class="btn ghost" onclick="planCerrar()">Cancelar</button>
+       <button class="btn ghost" onclick="planCopiarAOferta()" title="Escribe el resumen en el campo 'Forma de pago' que sale en el PDF">Copiar a la oferta</button>
+       <button class="btn" onclick="planGuardar()">Guardar plan</button>`);
+    const mo=document.getElementById('planMotivo'); if(mo) mo.value=motivoPrevio;
+    return;
+  }
+  const body = modoBar + `
     <div class="help" style="margin-bottom:10px">OE <b>${esc(P.ref)}</b> · total ${sym} ${fmt(P.total)} · una fila por cobro. Todas las fechas son obligatorias (son estimadas: se pueden ajustar después).</div>
     ${filasHtml}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 12px">
@@ -5586,12 +5604,12 @@ function planRender(){
     <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:8px 10px;border-radius:9px;background:${ok?'#eef4ea':'#fbeeee'};color:${ok?'#37432c':'#b0584f'}">
       <span>Suma: <b>${fmtPct(suma)}%</b> ${ok?'✓':'— tiene que dar 100 %'}</span><span>${sym} ${fmt(planMonto(suma))} de ${sym} ${fmt(P.total)}</span>
     </div>
-    ${P.ganada ? `<div class="field" style="margin-top:12px"><label>Motivo del cambio <span class="help" style="font-weight:400">(obligatorio: la OE ya está ganada, queda en el historial)</span></label><input id="planMotivo" placeholder="Ej.: el cliente pidió pasar el anticipo a enero"></div>` : ''}
-    <div id="planHist" style="margin-top:10px"><button class="btn ghost sm" onclick="planVerHistorial()">Ver historial de cambios</button></div>`;
+    ${pie}`;
   openModal('Plan de cobro', body,
     `<button class="btn ghost" onclick="planCerrar()">Cancelar</button>
      <button class="btn ghost" onclick="planCopiarAOferta()" title="Escribe el resumen en el campo 'Forma de pago' que sale en el PDF">Copiar a la oferta</button>
      <button class="btn" onclick="planGuardar()">Guardar plan</button>`);
+  const mo=document.getElementById('planMotivo'); if(mo) mo.value=motivoPrevio;
 }
 function planMonto(pct){ return Math.round(PLAN_ED.total*(Number(pct)||0))/100; }
 function planSet(i,k,v,rerender){ PLAN_ED.filas[i][k]=v; if(k==='condicion' && v==='contado') PLAN_ED.filas[i].dias=''; if(rerender) planRender(); }
@@ -5634,15 +5652,25 @@ function planValidar(){
   return err;
 }
 async function planGuardar(){
-  const err=planValidar(); if(err.length){ alert('No se puede guardar el plan:\n\n'+err.join('\n')); return; }
-  let motivo=null;
-  if(PLAN_ED.ganada){ motivo=(document.getElementById('planMotivo')||{}).value||''; if(!motivo.trim()){ toast('Indicá el motivo del cambio.'); return; } }
   const P=PLAN_ED;
-  const filas=P.filas.map(r=>({tipo:r.tipo, descripcion:(r.descripcion||'').trim(), porcentaje:Number(r.porcentaje), monto:planMonto(r.porcentaje),
-    moneda:P.moneda, fecha_estimada:r.fecha_estimada, condicion:r.condicion, dias:r.condicion==='dias_factura'?Number(r.dias):null,
-    tc_criterio:(r.tc_criterio||'').trim(), garantia:(r.garantia||'').trim(), entidad_id:r.entidad_id, estado:r.estado||'pendiente', cobranza_id:r.cobranza_id||''}));
+  let filas, esquema=null;
+  if(P.modo==='hitos'){
+    const g=planHitosGenerar(P.esq, P.total);
+    if(g.err.length){ alert('No se puede guardar el plan:\n\n'+g.err.join('\n')); return; }
+    const perdidas=planHitosConservar(g.filas, P.filas.map(r=>({...r})));
+    if(perdidas.length){ alert('No se puede guardar: estos cobros ya están facturados o cobrados y con el esquema nuevo desaparecerían:\n\n'+perdidas.map(r=>'• '+planTipoLbl(r.tipo)+' '+(r.descripcion||'')+' ('+r.estado+')').join('\n')+'\n\nMantené ese hito / tramo en el esquema.'); return; }
+    filas=g.filas.map(r=>{ const {clave, ...x}=r; return {...x, moneda:P.moneda, estado:r.estado||'pendiente', cobranza_id:r.cobranza_id||''}; });
+    esquema={...P.esq, modo:'hitos'};
+  } else {
+    const err=planValidar(); if(err.length){ alert('No se puede guardar el plan:\n\n'+err.join('\n')); return; }
+    filas=P.filas.map(r=>({tipo:r.tipo, descripcion:(r.descripcion||'').trim(), porcentaje:Number(r.porcentaje), monto:planMonto(r.porcentaje),
+      moneda:P.moneda, fecha_estimada:r.fecha_estimada, condicion:r.condicion, dias:r.condicion==='dias_factura'?Number(r.dias):null,
+      tc_criterio:(r.tc_criterio||'').trim(), garantia:(r.garantia||'').trim(), entidad_id:r.entidad_id, estado:r.estado||'pendiente', cobranza_id:r.cobranza_id||''}));
+  }
+  let motivo=null;
+  if(P.ganada){ motivo=(document.getElementById('planMotivo')||{}).value||''; if(!motivo.trim()){ toast('Indicá el motivo del cambio.'); return; } }
   try{
-    const res = await SB.guardarCobroPlan(P.cotId, filas, motivo);
+    const res = await SB.guardarCobroPlan(P.cotId, filas, motivo, esquema);
     DB.cobroPlan = (DB.cobroPlan||[]).filter(x=>x.cotizacion_id!==P.cotId).concat(Array.isArray(res)?res:[]);
     toast('Plan de cobro guardado');
     planCerrar(true);
@@ -5656,8 +5684,10 @@ function planCerrar(guardado){
   if(guardado && box){ const q=planQuoteActual(P.cotId); if(q){ const tmp=document.createElement('div'); tmp.innerHTML=planCardHtml(q); const nb=tmp.querySelector('#planResumen'); if(nb) box.innerHTML=nb.innerHTML; } }
 }
 function planCopiarAOferta(){
-  const err=planValidar(); if(err.length){ toast('Completá el plan antes de copiarlo.'); return; }
-  const txt=planTextoOferta(PLAN_ED.filas);
+  let filasTxt=PLAN_ED.filas;
+  if(PLAN_ED.modo==='hitos'){ const g=planHitosGenerar(PLAN_ED.esq, PLAN_ED.total); if(g.err.length){ toast('Completá el esquema antes de copiarlo.'); return; } filasTxt=g.filas; }
+  else { const err=planValidar(); if(err.length){ toast('Completá el plan antes de copiarlo.'); return; } }
+  const txt=planTextoOferta(filasTxt);
   const q=planQuoteActual(PLAN_ED.cotId);
   if(q && q===CUR){ CUR.pago=txt; const el=document.getElementById('e_pago'); if(el) el.value=txt; toast('Copiado a "Forma de pago". Guardá la OE para que quede en el PDF.'); }
   else toast('Abrí la OE para copiar el texto a la oferta.');
@@ -5674,6 +5704,175 @@ async function planVerHistorial(){
 }
 // Para la cobranza y el aviso a Facturación: líneas {concepto, monto} desde el plan.
 function planFormaPagoLineas(qId){ return planDeQuote(qId).map(r=>({concepto:planLineaTxt(r), monto:Number(r.monto)})); }
+/* ---- Contrato por hitos (caso Vicuña, dic 2026; sql/2026-12-17-plan-de-cobro-hitos.sql) ----
+   En vez de cargar los cobros a mano, se carga el ESQUEMA del contrato y la app genera los
+   cobros (filas de cobro_plan, que es lo que leen Cobranzas y el flujo de fondos):
+   - Anticipo: % del total. Cada certificación descuenta ese mismo % (proporcional).
+   - DIRECTOS e INDIRECTOS: el % de cada hito (PMB) se aplica a los dos.
+   - MOVILIZACIÓN: regla de crédito propia, en subhitos (ej. 20/30/25/25), fuera del % de los hitos.
+   - Tramos: un hito se puede certificar en partes (avance parcial o regla de crédito, ej. PMB 1
+     al 87,5 % y el 12,5 % más adelante). El % del tramo se aplica a directos e indirectos.
+   Cada fila guarda su composición (bruto directo / indirecto, bruto, descuento de anticipo) y
+   porcentaje = neto / total de la OE, así la validación de 100 % sigue valiendo igual.
+   El esquema se guarda en cobro_esquema para reabrirlo y regenerar. */
+const r2 = v => Math.round((Number(v)||0)*100)/100;
+const r4 = v => Math.round((Number(v)||0)*10000)/10000;
+function planEsqDefault(){
+  const ent0=(DB.cobroEntidades[0]||{}).id||'';
+  return { modo:'hitos', anticipo_pct:'', anticipo_fecha:'', anticipo_condicion:'contado', anticipo_dias:'', anticipo_garantia:'', anticipo_entidad:ent0,
+    directos:'', indirectos:'', movilizacion:'', mov_tramos:[{pct:100, fecha:''}],
+    hitos:[{nombre:'Hito 1', pct:'', tramos:[{pct:100, fecha:''}]}],
+    condicion:'dias_factura', dias:30, tc_criterio:'', entidad_id:ent0 };
+}
+// Genera los cobros a partir del esquema. Función pura: {filas, err}.
+function planHitosGenerar(e, total){
+  const err=[], filas=[];
+  const ant=Number(e.anticipo_pct)||0, D=Number(e.directos)||0, I=Number(e.indirectos)||0, M=Number(e.movilizacion)||0;
+  if(ant<0 || ant>=100) err.push('El % de anticipo tiene que estar entre 0 y 100.');
+  const comp=D+I+M;
+  if(!(comp>0)) err.push('Cargá los montos de directos / indirectos / movilización.');
+  else if(Math.abs(comp-total)>1) err.push(`Directos + indirectos + movilización suman ${fmt(comp)}, pero el total de la OE es ${fmt(total)}. Tienen que coincidir.`);
+  const sumH=(e.hitos||[]).reduce((a,h)=>a+(Number(h.pct)||0),0);
+  if(Math.abs(sumH-100)>0.01) err.push(`Los % de los hitos suman ${fmtPct(sumH)} % (tienen que dar 100 %).`);
+  (e.hitos||[]).forEach((h,i)=>{
+    const st=(h.tramos||[]).reduce((a,t)=>a+(Number(t.pct)||0),0);
+    if(!(Number(h.pct)>0)) err.push(`${h.nombre||'Hito '+(i+1)}: falta el %.`);
+    if(Math.abs(st-100)>0.01) err.push(`${h.nombre||'Hito '+(i+1)}: los tramos suman ${fmtPct(st)} % del hito (tienen que dar 100 %).`);
+    (h.tramos||[]).forEach((t,j)=>{ if(!t.fecha) err.push(`${h.nombre||'Hito '+(i+1)}: falta la fecha${h.tramos.length>1?' del tramo '+(j+1):''}.`); });
+  });
+  if(M>0){
+    const sm=(e.mov_tramos||[]).reduce((a,t)=>a+(Number(t.pct)||0),0);
+    if(Math.abs(sm-100)>0.01) err.push(`Los subhitos de movilización suman ${fmtPct(sm)} % (tienen que dar 100 %).`);
+    (e.mov_tramos||[]).forEach((t,j)=>{ if(!t.fecha) err.push(`Movilización: falta la fecha del subhito ${j+1}.`); });
+  }
+  if(ant>0 && !e.anticipo_fecha) err.push('Anticipo: falta la fecha.');
+  if(e.anticipo_condicion==='dias_factura' && !(String(e.anticipo_dias).trim()!=='' && Number(e.anticipo_dias)>=0)) err.push('Anticipo: faltan los días de pago.');
+  if(e.condicion==='dias_factura' && !(String(e.dias).trim()!=='' && Number(e.dias)>=0)) err.push('Certificaciones: faltan los días de pago.');
+  if(!e.entidad_id || (ant>0 && !e.anticipo_entidad)) err.push('Falta la entidad que factura.');
+  if(err.length) return {filas, err};
+  const comunes = {condicion:e.condicion, dias:e.condicion==='dias_factura'?Number(e.dias):null, tc_criterio:(e.tc_criterio||'').trim(), garantia:'', entidad_id:e.entidad_id};
+  if(ant>0) filas.push({tipo:'anticipo', hito:null, hito_pct:null, descripcion:`Anticipo ${fmtPct(ant)} %`, monto:r2(total*ant/100), bruto:null, bruto_directo:null, bruto_indirecto:null, descuento_anticipo:null,
+    fecha_estimada:e.anticipo_fecha, condicion:e.anticipo_condicion, dias:e.anticipo_condicion==='dias_factura'?Number(e.anticipo_dias):null,
+    tc_criterio:(e.tc_criterio||'').trim(), garantia:(e.anticipo_garantia||'').trim(), entidad_id:e.anticipo_entidad, clave:'anticipo'});
+  const fila=(tipo,hito,hpct,desc,bd,bi,fecha,clave)=>{ const bruto=r2(bd+bi), dsc=r2((bd+bi)*ant/100);
+    return {tipo, hito, hito_pct:hpct, descripcion:desc, bruto_directo:r2(bd), bruto_indirecto:r2(bi), bruto, descuento_anticipo:dsc, monto:r2(bruto-dsc), fecha_estimada:fecha, clave, ...comunes}; };
+  (e.hitos||[]).forEach((h,i)=>{
+    const nom=(h.nombre||'Hito '+(i+1)).trim(), hp=Number(h.pct);
+    (h.tramos||[]).forEach((t,j)=>{ const tp=Number(t.pct), f=hp/100*tp/100;
+      const desc=`${nom} (${fmtPct(hp)} % del contrato)`+(h.tramos.length>1||tp<100?` · tramo ${fmtPct(tp)} % del hito`:'');
+      filas.push(fila('hito', nom, tp, desc, D*f, I*f, t.fecha, 'hito|'+nom+'|'+j)); });
+  });
+  if(M>0) (e.mov_tramos||[]).forEach((t,j)=>{ const tp=Number(t.pct);
+    filas.push(fila('movilizacion', 'Movilización', tp, `Movilización · subhito ${j+1} (${fmtPct(tp)} %)`, 0, M*tp/100, t.fecha, 'mov|'+j)); });
+  filas.sort((a,b)=> a.tipo==='anticipo'?-1 : b.tipo==='anticipo'?1 : String(a.fecha_estimada).localeCompare(String(b.fecha_estimada)));
+  // La última fila absorbe el redondeo (y la diferencia de centavos entre componentes y total).
+  const ult=filas[filas.length-1];
+  const resto=r2(total - filas.slice(0,-1).reduce((a,r)=>a+r.monto,0));
+  if(ult){ ult.monto=resto; if(ult.bruto!=null) ult.descuento_anticipo=r2(ult.bruto-resto); }
+  filas.forEach(r=> r.porcentaje=r4(r.monto/total*100));
+  if(ult) ult.porcentaje=r4(100 - filas.slice(0,-1).reduce((a,r)=>a+r.porcentaje,0));
+  if(filas.some(r=>!(r.monto>0))) err.push('Hay cobros con monto cero o negativo: revisá los %.');
+  return {filas, err};
+}
+// Mantiene el estado (facturado / cobrado) y la cobranza de los cobros que ya existían,
+// emparejando por hito + tramo. Si un cobro ya facturado o cobrado desaparece, avisa.
+function planHitosConservar(nuevas, viejas){
+  const clave = r => r.tipo==='anticipo' ? 'anticipo' : r.tipo==='movilizacion' ? 'mov|'+r._idx : 'hito|'+r.hito+'|'+r._idx;
+  const idx={}; viejas.forEach(r=>{ const k=(r.tipo||'')+'|'+(r.hito||''); idx[k]=(idx[k]||0); r._idx=idx[k]++; });
+  const mapa={}; viejas.forEach(r=>{ mapa[clave(r)]=r; });
+  const usadas=new Set();
+  nuevas.forEach(n=>{ const v=mapa[n.clave]; if(v){ n.estado=v.estado||'pendiente'; n.cobranza_id=v.cobranza_id||''; usadas.add(n.clave); } else { n.estado='pendiente'; } });
+  return viejas.filter(v=> v.estado && v.estado!=='pendiente' && !usadas.has(clave(v)));
+}
+async function planNuevaEntidad(){
+  const nombre=(prompt('Nombre de la entidad que factura (razón social):')||'').trim(); if(!nombre) return null;
+  const cuit=(prompt('CUIT / RUT (opcional):')||'').trim();
+  const pais=((prompt('País (AR, UY, …):','AR')||'AR').trim().toUpperCase()).slice(0,2)||'AR';
+  const id=(pais.toLowerCase()+'_'+nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'')).slice(0,40);
+  try{
+    const r=await sbFetch('/cobro_entidades', {method:'POST', body: JSON.stringify({id, nombre:nombre.toUpperCase(), cuit:cuit||null, pais})});
+    const e=(Array.isArray(r)&&r[0])||{id, nombre:nombre.toUpperCase(), pais};
+    DB.cobroEntidades=(DB.cobroEntidades||[]).filter(x=>x.id!==e.id).concat([e]); toast('Entidad agregada: '+e.nombre); return e.id;
+  }catch(err){ alert('No se pudo agregar la entidad:\n\n'+(String(err.message||err).includes('duplicate')?'Ya existe una entidad con ese nombre.':err.message)); return null; }
+}
+// <select> de entidad con la opción de agregar otra. apply(id) guarda el valor elegido.
+async function planEntidadCambio(el, apply){
+  if(el.value!=='__nueva__'){ apply(el.value); return; }
+  const id=await planNuevaEntidad(); if(id) apply(id); planRender();
+}
+function planEntOpts(sel){ return DB.cobroEntidades.map(e=>`<option value="${esc(e.id)}" ${e.id===sel?'selected':''}>${esc(e.nombre)}${e.pais&&e.pais!=='AR'?' ('+esc(e.pais)+')':''}</option>`).join('') + '<option value="__nueva__">+ Otra entidad…</option>'; }
+function planModo(m){
+  if(m===PLAN_ED.modo) return;
+  if(m==='hitos' && !PLAN_ED.esq){ PLAN_ED.esq=planEsqDefault(); const a=PLAN_ED.filas.find(r=>r.tipo==='anticipo'); if(a){ PLAN_ED.esq.anticipo_pct=a.porcentaje; PLAN_ED.esq.anticipo_fecha=a.fecha_estimada; PLAN_ED.esq.anticipo_condicion=a.condicion||'contado'; PLAN_ED.esq.anticipo_dias=a.dias; PLAN_ED.esq.anticipo_garantia=a.garantia||''; PLAN_ED.esq.anticipo_entidad=a.entidad_id; } }
+  PLAN_ED.modo=m; planRender();
+}
+function planEsqSet(k,v,re){ PLAN_ED.esq[k]=v; if(re) planRender(); }
+function planHitoSet(i,k,v,re){ PLAN_ED.esq.hitos[i][k]=v; if(re) planRender(); }
+function planTramoSet(i,j,k,v,re){ PLAN_ED.esq.hitos[i].tramos[j][k]=v; if(re) planRender(); }
+function planMovSet(j,k,v,re){ PLAN_ED.esq.mov_tramos[j][k]=v; if(re) planRender(); }
+function planHitoAgregar(){ const h=PLAN_ED.esq.hitos; const s=h.reduce((a,x)=>a+(Number(x.pct)||0),0); h.push({nombre:'Hito '+(h.length+1), pct:s<100?r2(100-s):'', tramos:[{pct:100,fecha:''}]}); planRender(); }
+function planHitoQuitar(i){ PLAN_ED.esq.hitos.splice(i,1); planRender(); }
+function planTramoAgregar(i){ const t=PLAN_ED.esq.hitos[i].tramos; const s=t.reduce((a,x)=>a+(Number(x.pct)||0),0); t.push({pct:s<100?r2(100-s):'', fecha:''}); planRender(); }
+function planTramoQuitar(i,j){ PLAN_ED.esq.hitos[i].tramos.splice(j,1); planRender(); }
+function planMovAgregar(){ const t=PLAN_ED.esq.mov_tramos; const s=t.reduce((a,x)=>a+(Number(x.pct)||0),0); t.push({pct:s<100?r2(100-s):'', fecha:''}); planRender(); }
+function planMovQuitar(j){ PLAN_ED.esq.mov_tramos.splice(j,1); planRender(); }
+function planHitosHtml(){
+  const P=PLAN_ED, e=P.esq, sym=curSym(P.moneda);
+  const inp = (w)=>`style="padding:6px 8px;border:1px solid var(--line-strong);border-radius:7px;font-size:12.5px;background:#fff;min-width:0${w?';width:'+w:''}"`;
+  const num = (val, on, ph, w) => `<input ${inp(w)} type="number" step="0.01" placeholder="${ph||''}" value="${esc(String(val??''))}" onchange="${on}">`;
+  const fecha = (val, on) => `<input ${inp()} type="date" value="${esc(val||'')}" onchange="${on}">`;
+  const cond = (c, d, onC, onD) => `<select ${inp()} onchange="${onC}"><option value="contado" ${c==='contado'?'selected':''}>Contado</option><option value="dias_factura" ${c==='dias_factura'?'selected':''}>A N días de factura</option></select>`
+    + `<input ${inp('64px')} type="number" min="0" max="365" placeholder="días" value="${esc(String(d??''))}" ${c==='dias_factura'?'':'disabled'} onchange="${onD}">`;
+  const lbl = t => `<div style="font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:14px 0 6px">${t}</div>`;
+  const comp=(Number(e.directos)||0)+(Number(e.indirectos)||0)+(Number(e.movilizacion)||0), dif=r2(P.total-comp);
+  const hitosH = e.hitos.map((h,i)=>`<div style="border:1px solid var(--line);border-radius:9px;padding:8px;margin-bottom:6px;background:#fbfaf4">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <input ${inp('150px')} placeholder="Nombre (ej. PMB 1)" value="${esc(h.nombre||'')}" onchange="planHitoSet(${i},'nombre',this.value)">
+        ${num(h.pct, `planHitoSet(${i},'pct',this.value,true)`, '% contrato', '90px')}<span class="help">% del contrato</span>
+        <button class="btn ghost sm" onclick="planTramoAgregar(${i})" title="Certificar este hito en partes (avance parcial o regla de crédito)">+ tramo</button>
+        <button class="btn ghost sm" style="color:#b0584f;margin-left:auto" onclick="planHitoQuitar(${i})">×</button>
+      </div>
+      ${h.tramos.map((t,j)=>`<div style="display:flex;gap:8px;align-items:center;margin-top:6px;padding-left:14px">
+        <span class="help" style="min-width:60px">${h.tramos.length>1?'Tramo '+(j+1):'Mes'}</span>
+        ${h.tramos.length>1?num(t.pct, `planTramoSet(${i},${j},'pct',this.value,true)`, '% del hito', '90px')+'<span class="help">% del hito</span>':''}
+        ${fecha(t.fecha, `planTramoSet(${i},${j},'fecha',this.value)`)}
+        ${h.tramos.length>1?`<button class="btn ghost sm" style="color:#b0584f" onclick="planTramoQuitar(${i},${j})">×</button>`:''}
+      </div>`).join('')}
+    </div>`).join('');
+  const movH = (Number(e.movilizacion)||0)>0 ? lbl('Movilización · subhitos (regla de crédito propia)') + e.mov_tramos.map((t,j)=>`<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+      <span class="help" style="min-width:70px">Subhito ${j+1}</span>${num(t.pct, `planMovSet(${j},'pct',this.value,true)`, '%', '80px')}<span class="help">%</span>
+      ${fecha(t.fecha, `planMovSet(${j},'fecha',this.value)`)}<button class="btn ghost sm" style="color:#b0584f" onclick="planMovQuitar(${j})">×</button></div>`).join('')
+      + `<button class="btn ghost sm" onclick="planMovAgregar()">+ subhito</button>` : '';
+  const g = planHitosGenerar(e, P.total);
+  const prev = g.err.length ? `<div style="background:#fbeeee;color:#b0584f;border-radius:9px;padding:8px 10px;font-size:12.5px">${g.err.map(esc).join('<br>')}</div>`
+    : `<div style="overflow-x:auto"><table class="grid" style="font-size:12px"><thead><tr><th>Cobro</th><th>Fecha</th><th class="r">Directo</th><th class="r">Indirecto</th><th class="r">Bruto</th><th class="r">− Anticipo</th><th class="r">A cobrar</th><th class="r">% total</th></tr></thead><tbody>`
+      + g.filas.map(r=>`<tr><td>${esc(planTipoLbl(r.tipo))} · ${esc(r.descripcion||'')}</td><td class="nowrap">${fechaDMY(r.fecha_estimada)}</td>`
+        + `<td class="r nowrap">${r.bruto_directo!=null?fmt(r.bruto_directo):''}</td><td class="r nowrap">${r.bruto_indirecto!=null?fmt(r.bruto_indirecto):''}</td>`
+        + `<td class="r nowrap">${r.bruto!=null?fmt(r.bruto):''}</td><td class="r nowrap">${r.descuento_anticipo!=null?fmt(r.descuento_anticipo):''}</td>`
+        + `<td class="r nowrap"><b>${sym} ${fmt(r.monto)}</b></td><td class="r nowrap">${fmtPct(r.porcentaje)} %</td></tr>`).join('')
+      + `<tr><td colspan="6" style="text-align:right"><b>Total</b></td><td class="r nowrap"><b>${sym} ${fmt(g.filas.reduce((a,r)=>a+r.monto,0))}</b></td><td class="r"><b>${fmtPct(g.filas.reduce((a,r)=>a+r.porcentaje,0))} %</b></td></tr></tbody></table></div>`;
+  return `<div class="help" style="margin-bottom:6px">OE <b>${esc(P.ref)}</b> · total ${sym} ${fmt(P.total)}. Cargá el esquema del contrato: la app arma los cobros.</div>`
+    + lbl('Anticipo')
+    + `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${num(e.anticipo_pct, `planEsqSet('anticipo_pct',this.value,true)`, '%', '80px')}<span class="help">% del total · se descuenta igual en cada certificación</span>
+       ${fecha(e.anticipo_fecha, `planEsqSet('anticipo_fecha',this.value)`)}${cond(e.anticipo_condicion, e.anticipo_dias, `planEsqSet('anticipo_condicion',this.value,true)`, `planEsqSet('anticipo_dias',this.value)`)}
+       <input ${inp('170px')} placeholder="Garantía (ej. póliza de caución)" value="${esc(e.anticipo_garantia||'')}" onchange="planEsqSet('anticipo_garantia',this.value)">
+       <select ${inp()} title="Entidad que factura el anticipo" onchange="planEntidadCambio(this, v=>planEsqSet('anticipo_entidad',v))">${planEntOpts(e.anticipo_entidad)}</select></div>`
+    + lbl('Composición del contrato')
+    + `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="help">Directos</span>${num(e.directos, `planEsqSet('directos',this.value,true)`, '0', '130px')}
+       <span class="help">Indirectos (siguen el % de los hitos)</span>${num(e.indirectos, `planEsqSet('indirectos',this.value,true)`, '0', '130px')}
+       <span class="help">Movilización (regla propia)</span>${num(e.movilizacion, `planEsqSet('movilizacion',this.value,true)`, '0', '110px')}</div>
+       <div class="help" style="margin-top:4px;color:${Math.abs(dif)<=1?'#4f8a53':'#b0584f'}">Suman ${sym} ${fmt(comp)} · total OE ${sym} ${fmt(P.total)}${Math.abs(dif)>0.001?' · diferencia '+fmt(dif)+(Math.abs(dif)<=1?' (redondeo: la absorbe el último cobro)':''):' ✓'}</div>`
+    + lbl('Hitos (el % se aplica a directos e indirectos)') + hitosH + `<button class="btn ghost sm" onclick="planHitoAgregar()">${ICO.plus} Hito</button>`
+    + movH
+    + lbl('Condiciones de las certificaciones')
+    + `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${cond(e.condicion, e.dias, `planEsqSet('condicion',this.value,true)`, `planEsqSet('dias',this.value)`)}
+       <input ${inp('300px')} placeholder="Criterio de TC (ej. BNA divisa vendedor último día hábil del mes)" value="${esc(e.tc_criterio||'')}" onchange="planEsqSet('tc_criterio',this.value)">
+       <select ${inp()} title="Entidad que factura las certificaciones" onchange="planEntidadCambio(this, v=>planEsqSet('entidad_id',v))">${planEntOpts(e.entidad_id)}</select></div>`
+    + lbl('Cobros que se generan') + prev;
+}
+window.planModo=planModo; window.planEsqSet=planEsqSet; window.planHitoSet=planHitoSet; window.planTramoSet=planTramoSet; window.planMovSet=planMovSet;
+window.planHitoAgregar=planHitoAgregar; window.planHitoQuitar=planHitoQuitar; window.planTramoAgregar=planTramoAgregar; window.planTramoQuitar=planTramoQuitar;
+window.planMovAgregar=planMovAgregar; window.planMovQuitar=planMovQuitar; window.planEntidadCambio=planEntidadCambio;
 window.planAbrir=planAbrir; window.planSet=planSet; window.planAgregar=planAgregar; window.planQuitar=planQuitar;
 window.planGenerarCert=planGenerarCert; window.planGuardar=planGuardar; window.planCerrar=planCerrar;
 window.planCopiarAOferta=planCopiarAOferta; window.planVerHistorial=planVerHistorial;
