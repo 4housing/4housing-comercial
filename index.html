@@ -145,6 +145,8 @@ tr.ver-child.hide{display:none;}
 .os-ganada{background:#e6f1e3;color:#4f8a53;}
 .os-perdida{background:#f6ebea;color:#b0584f;}
 tr.opp-sel td{background:#f4f2ea;}
+.oe-newtab{color:#94917f;text-decoration:none;font-size:12px;padding:0 3px;border-radius:4px;}
+.oe-newtab:hover{color:var(--olive-deep);background:#eef0e6;}
 .os-desestimada{background:#ededed;color:#9a9a9a;text-decoration:line-through;}
 .alta-sin_iniciar{background:#f1efe9;color:#9a9080;}
 .alta-en_tramite{background:#fbf1e0;color:#b3853a;}
@@ -2242,7 +2244,7 @@ function rowQuoteDash(x, o){
   o = o || {};
   const ver = x.version || parseVer(x.ref) || 1;
   if(o.child){
-    return `<tr class="clickable ver-child ${o.hidden?'hide':''}" data-key="${o.groupKey}" onclick="editQuote('${x.id}')">
+    return `<tr class="clickable ver-child ${o.hidden?'hide':''}" data-key="${o.groupKey}" onclick="abrirQuoteClick(event,'${x.id}')" onauxclick="abrirQuoteClick(event,'${x.id}')">
       <td class="nowrap"><span class="ver-tag">VER${String(ver).padStart(2,'0')}</span></td>
       <td>${esc(upperName(x.client)||'—')}</td>
       <td>${esc(titleCase(x.attn)||'—')}</td>
@@ -2257,8 +2259,8 @@ function rowQuoteDash(x, o){
          ${ICO.chev}<b>${esc(refBase(x))}</b><span class="ver-count">${o.count}</span>
        </span>`
     : `<b>${esc(x.ref)}</b>`;
-  return `<tr class="clickable ${o.multi?'ver-main ver-grp':''} ${o.open?'open':''}" ${o.multi?`data-key="${o.groupKey}"`:''} onclick="editQuote('${x.id}')">
-    <td class="nowrap">${refCell}${o.multi?`<div><span class="ver-badge">VER${String(ver).padStart(2,'0')}</span></div>`:''}</td>
+  return `<tr class="clickable ${o.multi?'ver-main ver-grp':''} ${o.open?'open':''}" ${o.multi?`data-key="${o.groupKey}"`:''} onclick="abrirQuoteClick(event,'${x.id}')" onauxclick="abrirQuoteClick(event,'${x.id}')">
+    <td class="nowrap">${refCell}${linkPestanaQuote(x.id)}${o.multi?`<div><span class="ver-badge">VER${String(ver).padStart(2,'0')}</span></div>`:''}</td>
     <td>${esc(upperName(x.client)||'—')}</td>
     <td>${esc(titleCase(x.attn)||'—')}</td>
     <td>${esc(titleCase(x.comercial)||'—')}</td>
@@ -2676,7 +2678,7 @@ function rowQuote(x, o){
 
   // ----- Sub-fila (versión anterior dentro de un grupo desplegado) -----
   if(o.child){
-    return `<tr class="clickable ver-child ${o.hidden?'hide':''}" data-key="${o.groupKey}" onclick="editQuote('${x.id}')">
+    return `<tr class="clickable ver-child ${o.hidden?'hide':''}" data-key="${o.groupKey}" onclick="abrirQuoteClick(event,'${x.id}')" onauxclick="abrirQuoteClick(event,'${x.id}')">
       <td class="nowrap"><span class="ver-tag">VER${String(ver).padStart(2,'0')}</span></td>
       <td>${esc(upperName(x.client)||'—')}</td>
       <td>${esc(titleCase(x.comercial)||'—')}</td>
@@ -2699,8 +2701,8 @@ function rowQuote(x, o){
          ${ICO.chev}<b>${esc(refBase(x))}</b><span class="ver-count">${o.count}</span>
        </span>${origenTag}`
     : `<b>${esc(x.ref)}</b>${origenTag}`;
-  return `<tr class="clickable ${o.multi?'ver-main ver-grp':''} ${o.open?'open':''}${oppSel.has('oe:'+x.id)?' opp-sel':''}" ${o.multi?`data-key="${o.groupKey}"`:''} onclick="editQuote('${x.id}')">
-    <td class="nowrap">${selChk('oe:'+x.id)}${refCell}${o.multi?`<div><span class="ver-badge">VER${String(ver).padStart(2,'0')}</span></div>`:''}</td>
+  return `<tr class="clickable ${o.multi?'ver-main ver-grp':''} ${o.open?'open':''}${oppSel.has('oe:'+x.id)?' opp-sel':''}" ${o.multi?`data-key="${o.groupKey}"`:''} onclick="abrirQuoteClick(event,'${x.id}')" onauxclick="abrirQuoteClick(event,'${x.id}')">
+    <td class="nowrap">${selChk('oe:'+x.id)}${refCell}${linkPestanaQuote(x.id)}${o.multi?`<div><span class="ver-badge">VER${String(ver).padStart(2,'0')}</span></div>`:''}</td>
     <td>${esc(upperName(x.client)||'—')}</td>
     <td>${esc(titleCase(x.comercial)||'—')}</td>
     <td class="nowrap" onclick="event.stopPropagation()">
@@ -4086,7 +4088,7 @@ let ventasPanelFiltro = ''; // '' | 'hoy' | 'activas' | 'enviada' | 'cotizadas_m
 function rowQuoteMini(x){
   const origen = oppOrigenRef(x.id); // trazabilidad: "desde OP-XXXX"
   return `<tr class="clickable" data-id="${x.id}">
-    <td class="nowrap"><b>${esc(x.ref||'—')}</b>${origen?`<div class="help" style="font-size:10px;margin-top:2px">desde ${esc(origen)}</div>`:''}</td>
+    <td class="nowrap"><b>${esc(x.ref||'—')}</b>${linkPestanaQuote(x.id)}${origen?`<div class="help" style="font-size:10px;margin-top:2px">desde ${esc(origen)}</div>`:''}</td>
     <td>${esc(upperName(x.client)||'—')}</td>
     <td>${esc(titleCase(x.comercial)||'—')}</td>
     <td class="nowrap"><span class="badge st-${x.state}">${stLabel(x.state)}</span></td>
@@ -4113,7 +4115,7 @@ function rowQuoteGanada(x){
   const mesGan = x.fechaEstado ? nombreMesCorto(monthKey(x.fechaEstado)) : '—';
   const cruza  = (origen && x.fechaEstado && monthKey(origen)!==monthKey(x.fechaEstado));
   return `<tr class="clickable" data-id="${x.id}">
-    <td class="nowrap"><b>${esc(x.ref||'—')}</b></td>
+    <td class="nowrap"><b>${esc(x.ref||'—')}</b>${linkPestanaQuote(x.id)}</td>
     <td>${esc(upperName(x.client)||'—')}</td>
     <td>${esc(titleCase(x.comercial)||'—')}</td>
     <td class="r nowrap"><b>${curSym(x.currency)} ${fmt(quoteTotal(x))}</b></td>
@@ -4199,8 +4201,11 @@ VIEWS.dashboard_ventas = function(){
       ${bodyHtml}
     </div></div>
     ${panelEvolucion('ventas')}`;
-  const abre = modoCotiz ? (id)=>editQuote(id) : (id)=>openOpp(id);
-  C().querySelectorAll('tr.clickable').forEach(tr=> tr.onclick=()=> abre(tr.dataset.id));
+  // En modo cotizaciones: Ctrl/Cmd + click o rueda abren la OE en una pestaña nueva.
+  C().querySelectorAll('tr.clickable').forEach(tr=>{
+    if(modoCotiz){ tr.onclick=e=> abrirQuoteClick(e, tr.dataset.id); tr.onauxclick=e=> abrirQuoteClick(e, tr.dataset.id); }
+    else tr.onclick=()=> openOpp(tr.dataset.id);
+  });
   try{ requestAnimationFrame(_evoWire); }catch(_){ }
 };
 
@@ -4809,6 +4814,24 @@ function _resolveDeepQuote(){
   try{ history.replaceState(null,'',location.pathname); }catch(_){}   // limpia la URL
   return q;
 }
+// Abrir una cotización del listado en una pestaña nueva: Ctrl/Cmd/Shift + click o click
+// con la rueda en la fila, o el ícono ↗ junto a la referencia (es un <a> real, así que
+// también anda "botón derecho → abrir en pestaña nueva"). La pestaña nueva usa el
+// deep-link ?id= de arriba. Un click normal sigue abriendo la OE en la misma pestaña.
+function urlQuote(id){ return location.pathname + '?id=' + encodeURIComponent(id); }
+function abrirQuoteClick(ev, id){
+  if(ev.type==='auxclick' && ev.button!==1) return;          // solo la rueda (no el botón derecho)
+  if(ev.type==='auxclick' || ev.ctrlKey || ev.metaKey || ev.shiftKey){
+    ev.preventDefault();
+    window.open(urlQuote(id), '_blank', 'noopener');
+    return;
+  }
+  editQuote(id);
+}
+function linkPestanaQuote(id){
+  return ` <a class="oe-newtab" href="${urlQuote(id)}" target="_blank" rel="noopener" title="Abrir en una pestaña nueva" onclick="event.stopPropagation()" onauxclick="event.stopPropagation()">↗</a>`;
+}
+window.abrirQuoteClick = abrirQuoteClick;
 // Copia al portapapeles el link directo a la cotización abierta.
 function copiarLinkCotizacion(){
   if(!CUR || !CUR.ref){ toast('Guardá la cotización primero.'); return; }
