@@ -1548,6 +1548,7 @@ const SB = {
   listCobroEntidades: () => sbFetch('/cobro_entidades?select=*&activa=eq.true&order=nombre'),
   listCobroHist:      (cotId) => sbFetch('/cobro_plan_historial?select=*&cotizacion_id=eq.'+cotId+'&order=creado_en.desc'),
   guardarCobroPlan:   (cotId, filas, motivo, esquema) => sbFetch('/rpc/cobro_plan_guardar', {method:'POST', body: JSON.stringify({p_cotizacion:cotId, p_filas:filas, p_motivo:motivo||null, p_esquema:esquema||null})}),
+  certificarCobro:    (id, fecha, nota, deshacer) => sbFetch('/rpc/cobro_plan_certificar', {method:'POST', body: JSON.stringify({p_id:id, p_fecha:fecha||null, p_nota:nota||null, p_deshacer:!!deshacer})}),
   getCobroEsquema:    (cotId) => sbFetch('/cobro_esquema?select=config&cotizacion_id=eq.'+cotId),
   linkCobroPlanCobranza: (cotId, cobId) => sbFetch('/cobro_plan?cotizacion_id=eq.'+cotId+'&cobranza_id=is.null', {method:'PATCH', body: JSON.stringify({cobranza_id:cobId}), prefer:'return=minimal'}),
   addCobranza:  (c) => sbFetch('/cobranzas', {method:'POST', body: JSON.stringify(c)}).then(r=>r[0]),
@@ -3698,17 +3699,8 @@ async function crearCobranzaDesdeOpp(oppId){
       }));
       toast('Venta enviada a Cobranzas');
     }
-    // Aviso a Facturación (Teams + mail). Se manda siempre al ganar, exista o no la cobranza.
-    notificarCobranza({
-      ref: o.ref||'',
-      razon_social: cli ? cli.name : oppClientName(o),
-      cuit: cli ? (cli.cuit||'') : '',
-      monto_total: montoBase,
-      moneda,
-      forma_pago: (cot && cot.pago) ? cot.pago : '(a completar por Facturación)',
-      comercial: o.comercial||'',
-      unidad: o.unidad||''
-    });
+    // El aviso a Administración (mail + Teams) lo manda la base al crearse la cobranza
+    // (trigger trg_cobro_aviso_cobranza → Edge Function avisos-cobranza). Ver sql/2026-12-17-cobro-facturacion-avisos.sql.
   }catch(e){ /* si la tabla no existe aún, no rompe el flujo */ console.warn('Cobranza:', e.message); }
 }
 
@@ -3741,16 +3733,7 @@ async function crearCobranzaDesdeQuote(quoteId){
       if(planFP.length && cobNueva && cobNueva.id){ try{ await SB.linkCobroPlanCobranza(q.id, cobNueva.id); }catch(e){ console.warn('Plan de cobro sin vincular:', e.message); } }
       toast('Venta enviada a Cobranzas');
     }
-    notificarCobranza({
-      ref: q.ref||'',
-      razon_social: cli ? cli.name : (q.client||''),
-      cuit: cli ? (cli.cuit||'') : '',
-      monto_total: montoBase,
-      moneda,
-      forma_pago: planFP.length ? planDeQuote(q.id).map(r=>planLineaTxt(r)+' = '+curSym(moneda)+' '+fmt(r.monto)).join('\n') : (q.pago || '(a completar por Facturación)'),
-      comercial: q.comercial||'',
-      unidad: unidadQ
-    });
+    // Aviso a Administración: lo manda la base al crearse la cobranza (ver arriba).
   }catch(e){ console.warn('Cobranza (quote):', e.message); }
 }
 // y mail (vía Edge Function notificar-cobranza). Silencioso: nunca interrumpe el flujo de la app.
@@ -5508,7 +5491,8 @@ function planCompleto(q){
 }
 function planCondTxt(r){ return r.condicion==='contado' ? 'contado' : `a ${r.dias} días de factura`; }
 function planLineaTxt(r, sym){
-  return `${planTipoLbl(r.tipo)}${r.descripcion?' · '+r.descripcion:''} — ${fmtPct(r.porcentaje)}% · ${fechaDMY(r.fecha_estimada)} · ${planCondTxt(r)} · factura ${planEntidadNombre(r.entidad_id)}`
+  const _t=planTipoLbl(r.tipo), _d=String(r.descripcion||'');   // sin repetir el tipo si la descripción ya lo trae
+  return `${_d ? (_d.toLowerCase().startsWith(_t.toLowerCase()) ? _d : _t+' · '+_d) : _t} — ${fmtPct(r.porcentaje)}% · ${fechaDMY(r.fecha_estimada)} · ${planCondTxt(r)} · factura ${planEntidadNombre(r.entidad_id)}`
     + (r.tc_criterio?` · TC: ${r.tc_criterio}`:'') + (r.garantia?` · garantía: ${r.garantia}`:'')
     + (r.bruto!=null ? ` · bruto ${fmt(r.bruto)}${r.bruto_directo||r.bruto_indirecto?` (directo ${fmt(r.bruto_directo||0)} + indirecto ${fmt(r.bruto_indirecto||0)})`:''} − anticipo ${fmt(r.descuento_anticipo||0)}` : '');
 }
@@ -5528,14 +5512,52 @@ function planCardHtml(q){
   if(!DB.cobroPlanOk) cuerpo = `<div class="help">El plan de cobro todavía no está habilitado (falta correr en Supabase <code>sql/2026-12-16-plan-de-cobro.sql</code>).</div>`;
   else if(!q.id) cuerpo = `<div class="help">Guardá la OE para cargar el plan de cobro.</div>`;
   else if(!filas.length) cuerpo = `<div style="color:#b0584f;font-size:13px">Sin plan de cobro. <b>Es obligatorio para marcar la OE como ganada.</b></div>`;
-  else cuerpo = filas.map(r=>`<div style="display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px dashed var(--line);font-size:12.5px">
-      <span style="min-width:0">${esc(planLineaTxt(r))}</span><b style="white-space:nowrap">${sym} ${fmt(r.monto)}</b></div>`).join('')
+  else { const ganada = q.state==='ganada' || (DB.quotes.find(x=>x.id===q.id)||{}).state==='ganada';
+    cuerpo = filas.map(r=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 0;border-bottom:1px dashed var(--line);font-size:12.5px">
+      <span style="min-width:0">${esc(planLineaTxt(r))}${planEstadoExtra(r)}</span>
+      <span style="display:flex;align-items:center;gap:8px;white-space:nowrap"><b>${sym} ${fmt(r.monto)}</b>${planEstadoBadge(r)}${ganada?planCertBtn(r):''}</span></div>`).join(''); }
     + (planCompleto(q) ? '' : `<div style="color:#b0584f;font-size:12.5px;margin-top:6px">El plan no suma 100 % o le faltan fechas.</div>`);
   const btn = (DB.cobroPlanOk && q.id) ? `<button class="btn sm" onclick="planAbrir('${q.id}')">${filas.length?'Editar':'Cargar'} plan de cobro</button>` : '';
   return `<div class="card"><div class="card-h"><h3>Plan de cobro (forma de pago)</h3>${btn}</div><div class="card-b">
     <div class="help" style="font-size:11px;margin:-4px 0 8px">Obligatorio para ganar. Es lo que reciben Facturación y el flujo de fondos de Administración.</div>
     <div id="planResumen">${cuerpo}</div></div></div>`;
 }
+
+// Estado de cada cobro (lo avanzan Comercial al certificar y Administración al facturar / cobrar)
+const PLAN_EST = { pendiente:['Pendiente','#94917f'], certificado:['Certificado · a facturar','#b3853a'], facturado:['Facturado','#4f7099'], cobrado:['Cobrado','#4f8a53'], anulado:['Anulado','#b0584f'] };
+function planEstadoBadge(r){ const e=PLAN_EST[r.estado]||PLAN_EST.pendiente; return `<span style="font-size:10.5px;font-weight:700;color:${e[1]};border:1px solid ${e[1]};border-radius:10px;padding:1px 7px">${e[0]}</span>`; }
+function planEstadoExtra(r){
+  const x=[]; if(r.certificado_en) x.push('certificado '+fechaDMY(r.certificado_en)+(r.certificado_por?' por '+r.certificado_por:'')+(r.certificado_nota?' ('+r.certificado_nota+')':''));
+  if(r.factura_nro) x.push('factura '+r.factura_nro+(r.factura_fecha?' del '+fechaDMY(r.factura_fecha):''));
+  return x.length ? `<br><span class="help" style="font-size:11px">${esc(x.join(' · '))}</span>` : '';
+}
+// Comercial certifica un cobro (hito cumplido): pasa a "a facturar" y avisa a Administración.
+function planCertBtn(r){
+  if(r.estado==='pendiente') return `<button class="btn sm" onclick="planCertificar('${r.id}')" title="El hito se cumplió: pasa a facturar y se avisa a Administración">Certificar</button>`;
+  if(r.estado==='certificado') return `<button class="btn ghost sm" onclick="planCertificar('${r.id}',true)" title="Volver a pendiente (no se factura)">Deshacer</button>`;
+  return '';
+}
+async function planCertificar(id, deshacer){
+  const r=(DB.cobroPlan||[]).find(x=>x.id===id); if(!r) return;
+  let fecha=null, nota=null;
+  if(deshacer){ if(!confirm('¿Deshacer la certificación de este cobro? Vuelve a pendiente.')) return; }
+  else {
+    fecha=prompt('Fecha de certificación (AAAA-MM-DD):', new Date().toISOString().slice(0,10)); if(fecha===null) return;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(fecha.trim())){ toast('Fecha inválida'); return; }
+    nota=prompt('Nota para Facturación (opcional, ej. "PMB 2 aprobado por Fluor, acta del 15/12"):','');
+    if(nota===null) return;
+    if(!confirm(`¿Certificar "${planLineaTxt(r)}" por ${curSym(r.moneda)} ${fmt(r.monto)}?\n\nPasa a "a facturar" y se avisa a Administración por mail y Teams.`)) return;
+  }
+  try{
+    await SB.certificarCobro(id, fecha&&fecha.trim(), nota, !!deshacer);
+    Object.assign(r, deshacer ? {estado:'pendiente', certificado_en:null, certificado_por:null, certificado_nota:null}
+                              : {estado:'certificado', certificado_en:fecha.trim(), certificado_por:(AUTH_USER&&AUTH_USER.email)||'', certificado_nota:nota||null});
+    toast(deshacer ? 'Certificación deshecha' : 'Cobro certificado: se avisó a Administración');
+    const box=document.getElementById('planResumen'), q=planQuoteActual(r.cotizacion_id);
+    if(box && q){ const tmp=document.createElement('div'); tmp.innerHTML=planCardHtml(q); const nb=tmp.querySelector('#planResumen'); if(nb) box.innerHTML=nb.innerHTML; }
+  }catch(e){ alert('No se pudo:\n\n'+planErr(e)); }
+}
+window.planCertificar=planCertificar;
 
 // ---- Editor (modal) ----
 let PLAN_ED = null; // {cotId, total, moneda, ganada, filas:[...], volver}
@@ -5665,7 +5687,7 @@ async function planGuardar(){
     const err=planValidar(); if(err.length){ alert('No se puede guardar el plan:\n\n'+err.join('\n')); return; }
     filas=P.filas.map(r=>({tipo:r.tipo, descripcion:(r.descripcion||'').trim(), porcentaje:Number(r.porcentaje), monto:planMonto(r.porcentaje),
       moneda:P.moneda, fecha_estimada:r.fecha_estimada, condicion:r.condicion, dias:r.condicion==='dias_factura'?Number(r.dias):null,
-      tc_criterio:(r.tc_criterio||'').trim(), garantia:(r.garantia||'').trim(), entidad_id:r.entidad_id, estado:r.estado||'pendiente', cobranza_id:r.cobranza_id||''}));
+      tc_criterio:(r.tc_criterio||'').trim(), garantia:(r.garantia||'').trim(), entidad_id:r.entidad_id, estado:r.estado||'pendiente', cobranza_id:r.cobranza_id||'', id:r.id||''}));
   }
   let motivo=null;
   if(P.ganada){ motivo=(document.getElementById('planMotivo')||{}).value||''; if(!motivo.trim()){ toast('Indicá el motivo del cambio.'); return; } }
@@ -5781,7 +5803,8 @@ function planHitosConservar(nuevas, viejas){
   const idx={}; viejas.forEach(r=>{ const k=(r.tipo||'')+'|'+(r.hito||''); idx[k]=(idx[k]||0); r._idx=idx[k]++; });
   const mapa={}; viejas.forEach(r=>{ mapa[clave(r)]=r; });
   const usadas=new Set();
-  nuevas.forEach(n=>{ const v=mapa[n.clave]; if(v){ n.estado=v.estado||'pendiente'; n.cobranza_id=v.cobranza_id||''; usadas.add(n.clave); } else { n.estado='pendiente'; } });
+  // id: la base actualiza ese cobro en vez de recrearlo (conserva certificado / factura / pagos)
+  nuevas.forEach(n=>{ const v=mapa[n.clave]; if(v){ n.id=v.id||''; n.estado=v.estado||'pendiente'; n.cobranza_id=v.cobranza_id||''; usadas.add(n.clave); } else { n.id=''; n.estado='pendiente'; } });
   return viejas.filter(v=> v.estado && v.estado!=='pendiente' && !usadas.has(clave(v)));
 }
 async function planNuevaEntidad(){
