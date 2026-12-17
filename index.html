@@ -5505,6 +5505,8 @@ function planTextoOferta(filas){
 }
 
 // Tarjeta del editor de la OE (solo Ventas)
+// En la OE el plan de cobro se muestra resumido (para no cargar la página de la oferta);
+// el detalle cobro por cobro, con Certificar, se abre aparte con "Ver / certificar".
 function planCardHtml(q){
   const filas = q.id ? planDeQuote(q.id) : [];
   const sym = curSym(q.currency);
@@ -5512,16 +5514,30 @@ function planCardHtml(q){
   if(!DB.cobroPlanOk) cuerpo = `<div class="help">El plan de cobro todavía no está habilitado (falta correr en Supabase <code>sql/2026-12-16-plan-de-cobro.sql</code>).</div>`;
   else if(!q.id) cuerpo = `<div class="help">Guardá la OE para cargar el plan de cobro.</div>`;
   else if(!filas.length) cuerpo = `<div style="color:#b0584f;font-size:13px">Sin plan de cobro. <b>Es obligatorio para marcar la OE como ganada.</b></div>`;
-  else { const ganada = q.state==='ganada' || (DB.quotes.find(x=>x.id===q.id)||{}).state==='ganada';
-    cuerpo = filas.map(r=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 0;border-bottom:1px dashed var(--line);font-size:12.5px">
-      <span style="min-width:0">${esc(planLineaTxt(r))}${planEstadoExtra(r)}</span>
-      <span style="display:flex;align-items:center;gap:8px;white-space:nowrap"><b>${sym} ${fmt(r.monto)}</b>${planEstadoBadge(r)}${ganada?planCertBtn(r):''}</span></div>`).join(''); }
-    + (planCompleto(q) ? '' : `<div style="color:#b0584f;font-size:12.5px;margin-top:6px">El plan no suma 100 % o le faltan fechas.</div>`);
-  const btn = (DB.cobroPlanOk && q.id) ? `<button class="btn sm" onclick="planAbrir('${q.id}')">${filas.length?'Editar':'Cargar'} plan de cobro</button>` : '';
-  return `<div class="card"><div class="card-h"><h3>Plan de cobro (forma de pago)</h3>${btn}</div><div class="card-b">
-    <div class="help" style="font-size:11px;margin:-4px 0 8px">Obligatorio para ganar. Es lo que reciben Facturación y el flujo de fondos de Administración.</div>
+  else {
+    const tot = filas.reduce((a,r)=>a+Number(r.monto||0),0), cnt = k => filas.filter(r=>r.estado===k).length;
+    const prox = filas.filter(r=>r.estado==='pendiente'||r.estado==='certificado').sort((a,b)=>String(a.fecha_estimada).localeCompare(String(b.fecha_estimada)))[0];
+    const est = Object.keys(PLAN_EST).filter(k=>cnt(k)).map(k=>`${cnt(k)} ${PLAN_EST[k][0].toLowerCase()}`).join(' · ');
+    cuerpo = `<div style="font-size:13px"><b>${filas.length} cobro${filas.length>1?'s':''}</b> · ${sym} ${fmt(tot)} · <span class="help">${esc(est)}</span></div>`
+      + (prox ? `<div class="help" style="font-size:12px;margin-top:3px">Próximo: ${esc(planLineaTxt(prox))} — ${fechaDMY(prox.fecha_estimada)} · ${sym} ${fmt(prox.monto)}</div>` : '')
+      + (planCompleto(q) ? '' : `<div style="color:#b0584f;font-size:12.5px;margin-top:6px">El plan no suma 100 % o le faltan fechas.</div>`);
+  }
+  const btn = (DB.cobroPlanOk && q.id) ? `<span style="display:flex;gap:6px">${filas.length?`<button class="btn ghost sm" onclick="planVer('${q.id}')">Ver / certificar</button>`:''}<button class="btn sm" onclick="planAbrir('${q.id}')">${filas.length?'Editar':'Cargar'} plan</button></span>` : '';
+  return `<div class="card"><div class="card-h"><h3>Plan de cobro</h3>${btn}</div><div class="card-b">
     <div id="planResumen">${cuerpo}</div></div></div>`;
 }
+// Detalle del plan: cada cobro con su estado, y Certificar / Deshacer cuando la OE está ganada.
+function planVer(cotId){
+  const q = planQuoteActual(cotId); if(!q) return;
+  const filas = planDeQuote(cotId), sym = curSym(q.currency);
+  const ganada = q.state==='ganada' || (DB.quotes.find(x=>x.id===cotId)||{}).state==='ganada';
+  const body = `<div class="help" style="font-size:12px;margin-bottom:8px">${esc(q.ref||'')} · ${esc(q.client||'')}. ${ganada?'Cuando se cumple un hito, <b>Certificar</b>: pasa a "a facturar" y se avisa a Administración por mail y Teams.':'Se puede certificar cuando la OE esté ganada.'}</div>`
+    + filas.map(r=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:12.5px">
+      <span style="min-width:0">${esc(planLineaTxt(r))}<br><span class="help" style="font-size:11px">${fechaDMY(r.fecha_estimada)} · ${r.condicion==='contado'?'contado':'a '+r.dias+' días de factura'}</span>${planEstadoExtra(r)}</span>
+      <span style="display:flex;align-items:center;gap:8px;white-space:nowrap"><b>${sym} ${fmt(r.monto)}</b>${planEstadoBadge(r)}${ganada?planCertBtn(r):''}</span></div>`).join('');
+  openModal('Plan de cobro', body, `<button class="btn ghost" onclick="closeModal()">Cerrar</button><button class="btn" onclick="closeModal();planAbrir('${cotId}')">Editar plan</button>`);
+}
+window.planVer=planVer;
 
 // Estado de cada cobro (lo avanzan Comercial al certificar y Administración al facturar / cobrar)
 const PLAN_EST = { pendiente:['Pendiente','#94917f'], certificado:['Certificado · a facturar','#b3853a'], facturado:['Facturado','#4f7099'], cobrado:['Cobrado','#4f8a53'], anulado:['Anulado','#b0584f'] };
@@ -5555,6 +5571,7 @@ async function planCertificar(id, deshacer){
     toast(deshacer ? 'Certificación deshecha' : 'Cobro certificado: se avisó a Administración');
     const box=document.getElementById('planResumen'), q=planQuoteActual(r.cotizacion_id);
     if(box && q){ const tmp=document.createElement('div'); tmp.innerHTML=planCardHtml(q); const nb=tmp.querySelector('#planResumen'); if(nb) box.innerHTML=nb.innerHTML; }
+    planVer(r.cotizacion_id);
   }catch(e){ alert('No se pudo:\n\n'+planErr(e)); }
 }
 window.planCertificar=planCertificar;

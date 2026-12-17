@@ -204,8 +204,9 @@ begin
   end if;
   select estado into v_est from public.cobro_plan where id = p_id;
   if not found then raise exception 'PLAN_COBRO: no existe ese cobro'; end if;
-  if v_est in ('cobrado','anulado') then raise exception 'PLAN_COBRO: el cobro está %', v_est; end if;
-  update public.cobro_plan set estado = 'facturado', factura_nro = trim(p_nro), factura_fecha = p_fecha, factura_moneda = p_moneda,
+  if v_est = 'anulado' then raise exception 'PLAN_COBRO: el cobro está anulado'; end if;
+  -- un cobro ya cobrado (marcado antes sin factura) conserva su estado: solo se completan los datos
+  update public.cobro_plan set estado = case when v_est = 'cobrado' then 'cobrado' else 'facturado' end, factura_nro = trim(p_nro), factura_fecha = p_fecha, factura_moneda = p_moneda,
          factura_monto = p_monto, tc_aplicado = p_tc, facturado_por = coalesce(auth.jwt()->>'email', auth.uid()::text)
    where id = p_id;
 end $$;
