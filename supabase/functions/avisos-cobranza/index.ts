@@ -1,7 +1,7 @@
 // =====================================================================
 // 4housing — Edge Function: avisos-cobranza
 // Envía los avisos del circuito de cobro que la base deja en public.cobro_avisos:
-//   venta_ganada · certificado · cobro_proximo · plan_renegociado
+//   venta_ganada · certificado · cobro_proximo · plan_renegociado · factura_vencida
 // por mail (Microsoft Graph, app-only) y Teams (Workflow firmado), a los
 // destinatarios de public.cobro_avisos_config. La llama pg_cron cada 5 minutos
 // (job cobro-avisos-envio) con el header x-avisos-token, que se valida contra el
@@ -56,6 +56,13 @@ function armar(a: any, cfg: Record<string, string>): Msg {
     return { asunto: `Cobro próximo${num} — ${dmy(d.fecha_estimada)} — ${cobroTxt(c)} — ${money(c.monto, mon)}`, titulo: "⏰ Cobro próximo",
       facts: [...base, ["Cobro", cobroTxt(c)], ["Fecha estimada", dmy(d.fecha_estimada)], ["Monto", money(c.monto, mon)],
         ["Estado", c.estado === "certificado" ? "Certificado — a facturar" : "Pendiente de certificar"], ["Condición", cond(c)], ["Factura", d.entidad || "—"]], lineas: [], link };
+  }
+  if (a.tipo === "factura_vencida") {
+    const c = d.cobro || {};
+    return { asunto: `Factura vencida${num} — ${c.factura_nro || ""} — ${d.dias_vencida} días — ${cobroTxt(c)}`, titulo: "🔴 Factura vencida sin cobrar",
+      facts: [...base, ["Cobro", cobroTxt(c)], ["Factura", `${c.factura_nro || "—"} del ${dmy(c.factura_fecha)}`], ["Venció", `${dmy(d.vencimiento)} (hace ${d.dias_vencida} días)`],
+        ["Monto (sin IVA)", money(c.monto, mon)], ["Cobrado (neto)", money(d.cobrado, mon)], ["Factura de", d.entidad || "—"]],
+      lineas: ["Se repite cada 7 días mientras siga sin cobrarse."], link };
   }
   // plan_renegociado
   const antes: any[] = Array.isArray(d.antes) ? d.antes : [], desp: any[] = Array.isArray(d.despues) ? d.despues : [];

@@ -5572,13 +5572,22 @@ function planCardHtml(q){
     <div id="planResumen">${cuerpo}</div></div></div>`;
 }
 // Detalle del plan: cada cobro con su estado, y Certificar / Deshacer cuando la OE está ganada.
-function planVer(cotId){
+// Adjuntos del plan (actas de certificación, facturas, retenciones…), bucket "cobranzas"
+let PLAN_ADJ = {};   // cotId → [adjuntos]
+async function planAdjCargar(cotId){ try{ const r=await sbFetch('/cobro_adjuntos?select=*&cotizacion_id=eq.'+cotId+'&order=created_at'); PLAN_ADJ[cotId]=Array.isArray(r)?r:[]; }catch(_){ PLAN_ADJ[cotId]=PLAN_ADJ[cotId]||[]; } }
+async function planAdjVer(path){ const { data, error } = await sbClient.storage.from('cobranzas').createSignedUrl(path, 3600); if(error){ toast('No se pudo abrir: '+error.message); return; } window.open(data.signedUrl,'_blank','noopener'); }
+window.planAdjVer=planAdjVer;
+const PLAN_ADJ_TIPO = { factura:'Factura', nota_credito:'Nota de crédito', retencion:'Retención', acta:'Acta', comprobante_pago:'Comprobante', otro:'Archivo' };
+function planAdjHtml(cotId, rid){ const as=(PLAN_ADJ[cotId]||[]).filter(a=>a.cobro_plan_id===rid); if(!as.length) return '';
+  return `<br><span style="font-size:11px">📎 ${as.map(a=>`<a href="#" onclick="planAdjVer('${esc(a.path)}');return false">${esc(PLAN_ADJ_TIPO[a.tipo]||a.tipo)}: ${esc(a.nombre)}</a>`).join(' · ')}</span>`; }
+async function planVer(cotId){
   const q = planQuoteActual(cotId); if(!q) return;
+  await planAdjCargar(cotId);
   const filas = planDeQuote(cotId), sym = curSym(q.currency);
   const ganada = q.state==='ganada' || (DB.quotes.find(x=>x.id===cotId)||{}).state==='ganada';
   const body = `<div class="help" style="font-size:12px;margin-bottom:8px">${esc(q.ref||'')} · ${esc(q.client||'')}. ${ganada?'Cuando se cumple un hito, <b>Certificar</b>: pasa a "a facturar" y se avisa a Administración por mail y Teams.':'Se puede certificar cuando la OE esté ganada.'} ${PLAN_NOTA_IVA}</div>`
     + filas.map(r=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:12.5px">
-      <span style="min-width:0">${esc(planLineaTxt(r))}<br><span class="help" style="font-size:11px">${fechaDMY(r.fecha_estimada)} · ${r.condicion==='contado'?'contado':'a '+r.dias+' días de factura'}</span>${planEstadoExtra(r)}</span>
+      <span style="min-width:0">${esc(planLineaTxt(r))}<br><span class="help" style="font-size:11px">${fechaDMY(r.fecha_estimada)} · ${r.condicion==='contado'?'contado':'a '+r.dias+' días de factura'}</span>${planEstadoExtra(r)}${planAdjHtml(cotId, r.id)}</span>
       <span style="display:flex;align-items:center;gap:8px;white-space:nowrap"><b>${sym} ${fmt(r.monto)}</b><span class="help" style="font-size:11px">${planIvaTxt(r.entidad_id)}</span>${planEstadoBadge(r)}${ganada?planCertBtn(r):''}</span></div>`).join('');
   openModal('Forma de pago / Plan de cobro · montos sin IVA', body, `<button class="btn ghost" onclick="closeModal()">Cerrar</button><button class="btn" onclick="closeModal();planAbrir('${cotId}')">Editar plan</button>`);
 }
@@ -5609,7 +5618,8 @@ async function planCertificar(id, deshacer){
     <div class="frow c2"><div class="field"><label>Fecha de certificación</label><input id="pc_f" type="date" value="${todayISO()}"></div>
     <div class="field"><label>Monto certificado (${sym}, sin IVA)</label><input id="pc_m" type="number" step="0.01" min="0" value="${Number(r.monto).toFixed(2)}" oninput="planCertDif()"></div></div>
     <div id="pc_saldo" style="display:none" class="field"><label>Fecha estimada del saldo <span class="help" style="font-weight:400" id="pc_dif"></span></label><input id="pc_fs" type="date" value="${mas30}"></div>
-    <div class="field"><label>Nota para Facturación (opcional)</label><input id="pc_n" placeholder='ej. "PMB 2 aprobado por Fluor, acta del 15/12"'></div>`;
+    <div class="field"><label>Nota para Facturación (opcional)</label><input id="pc_n" placeholder='ej. "PMB 2 aprobado por Fluor, acta del 15/12"'></div>
+    <div class="field"><label>Acta / certificado firmado <span class="help" style="font-weight:400">(opcional; queda adjunto y lo ve Administración)</span></label><input id="pc_adj" type="file" multiple accept=".pdf,image/*,.xlsx,.xls,.doc,.docx"></div>`;
   window._pcR=r;
   openModal('Certificar cobro', body, `<button class="btn ghost" onclick="planVer('${r.cotizacion_id}')">Volver</button><button class="btn" onclick="planCertOk()">Certificar</button>`);
 }
@@ -5625,9 +5635,22 @@ async function planCertOk(){
   if(!(m>0)){ toast('Ingresá el monto certificado'); return; }
   if(m-Number(r.monto)>0.009){ alert('Se certifica más que lo previsto en el plan.\n\nEso cambia el plan: usá "Editar plan" (con el motivo) para ajustar los montos y después certificá.'); return; }
   const parcial = Number(r.monto)-m>0.009;
-  await planCertEnviar(r, false, f, nota, parcial?m:null, parcial?document.getElementById('pc_fs').value:null);
+  const files = Array.from((document.getElementById('pc_adj')||{}).files||[]);
+  if(await planCertEnviar(r, false, f, nota, parcial?m:null, parcial?document.getElementById('pc_fs').value:null, true) && files.length){
+    try{ await planAdjSubir(r, files, 'acta'); toast('Acta adjuntada'); planVer(r.cotizacion_id); }catch(e){ alert('El cobro quedó certificado, pero no se pudo adjuntar el acta:\n\n'+(e.message||e)); }
+  }
 }
-async function planCertEnviar(r, deshacer, fecha, nota, monto, fechaSaldo){
+// Sube archivos al bucket "cobranzas" y los registra en cobro_adjuntos (los ve Administración en la cobranza).
+async function planAdjSubir(r, files, tipo){
+  const email=(AUTH_USER&&AUTH_USER.email)||null;
+  for(const f of files){
+    const path=(r.cobranza_id||r.cotizacion_id)+'/'+Date.now()+'_'+f.name.replace(/[^\w.\-]+/g,'_');
+    const up=await sbClient.storage.from('cobranzas').upload(path, f, {upsert:false}); if(up.error) throw new Error(f.name+': '+up.error.message);
+    try{ await sbFetch('/cobro_adjuntos', {method:'POST', body: JSON.stringify({cobranza_id:r.cobranza_id||null, cotizacion_id:r.cotizacion_id, cobro_plan_id:r.id, tipo, nombre:f.name, path, tamano:f.size, subido_por:email})}); }
+    catch(e){ await sbClient.storage.from('cobranzas').remove([path]); throw e; }
+  }
+}
+async function planCertEnviar(r, deshacer, fecha, nota, monto, fechaSaldo, silencioso){
   try{
     await SB.certificarCobro(r.id, fecha, nota, !!deshacer, monto, fechaSaldo);
     try{ const pl=await SB.listCobroPlan(); if(Array.isArray(pl)) DB.cobroPlan=pl; }catch(_){
@@ -5637,7 +5660,8 @@ async function planCertEnviar(r, deshacer, fecha, nota, monto, fechaSaldo){
     const box=document.getElementById('planResumen'), q=planQuoteActual(r.cotizacion_id);
     if(box && q){ const tmp=document.createElement('div'); tmp.innerHTML=planCardHtml(q); const nb=tmp.querySelector('#planResumen'); if(nb) box.innerHTML=nb.innerHTML; }
     planVer(r.cotizacion_id);
-  }catch(e){ alert('No se pudo:\n\n'+planErr(e)); }
+    return true;
+  }catch(e){ alert('No se pudo:\n\n'+planErr(e)); return false; }
 }
 window.planCertDif=planCertDif; window.planCertOk=planCertOk;
 window.planCertificar=planCertificar;
