@@ -5530,6 +5530,9 @@ function planCompleto(q){
   const suma = filas.reduce((a,r)=>a+Number(r.porcentaje||0),0);
   return Math.abs(suma-100)<=0.01 && filas.every(r=>r.fecha_estimada);
 }
+// El total de la OE cambió y el plan quedó con los montos viejos
+function planDesfasado(q){ const filas=planDeQuote(q.id); if(!filas.length) return false;
+  return Math.abs(filas.reduce((a,r)=>a+Number(r.monto||0),0) - quoteTotal(q)) > PLAN_TOL; }
 function planCondTxt(r){ return r.condicion==='contado' ? 'contado' : `a ${r.dias} días de factura`; }
 function planLineaTxt(r, sym){
   const _t=planTipoLbl(r.tipo), _d=String(r.descripcion||'');   // sin repetir el tipo si la descripción ya lo trae
@@ -5561,10 +5564,11 @@ function planCardHtml(q){
     const est = Object.keys(PLAN_EST).filter(k=>cnt(k)).map(k=>`${cnt(k)} ${PLAN_EST[k][0].toLowerCase()}`).join(' · ');
     cuerpo = `<div style="font-size:13px"><b>${filas.length} cobro${filas.length>1?'s':''}</b> · ${sym} ${fmt(tot)} <span class="help">sin IVA</span> · <span class="help">${esc(est)}</span></div>`
       + (prox ? `<div class="help" style="font-size:12px;margin-top:3px">Próximo: ${esc(planLineaTxt(prox))} — ${fechaDMY(prox.fecha_estimada)} · ${sym} ${fmt(prox.monto)} ${planIvaTxt(prox.entidad_id)}</div>` : '')
-      + (planCompleto(q) ? '' : `<div style="color:#b0584f;font-size:12.5px;margin-top:6px">El plan no suma 100 % o le faltan fechas.</div>`);
+      + (planCompleto(q) ? '' : `<div style="color:#b0584f;font-size:12.5px;margin-top:6px">El plan no suma 100 % o le faltan fechas.</div>`)
+      + (planDesfasado(q) ? `<div style="color:#b0584f;font-size:12.5px;margin-top:6px">El total de la OE (${sym} ${fmt(quoteTotal(q))}) no coincide con el plan (${sym} ${fmt(tot)}): abrí <b>Editar</b> y guardá el plan.</div>` : '');
   }
   const btn = (DB.cobroPlanOk && q.id) ? `<span style="display:flex;gap:6px">${filas.length?`<button class="btn ghost sm" onclick="planVer('${q.id}')">Ver / certificar</button>`:''}<button class="btn sm" onclick="planAbrir('${q.id}')">${filas.length?'Editar':'Cargar'} plan</button></span>` : '';
-  return `<div class="card"><div class="card-h"><h3>Plan de cobro</h3>${btn}</div><div class="card-b">
+  return `<div class="card"><div class="card-h"><h3>Forma de pago / Plan de cobro</h3>${btn}</div><div class="card-b">
     <div id="planResumen">${cuerpo}</div></div></div>`;
 }
 // Detalle del plan: cada cobro con su estado, y Certificar / Deshacer cuando la OE está ganada.
@@ -5576,7 +5580,7 @@ function planVer(cotId){
     + filas.map(r=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:12.5px">
       <span style="min-width:0">${esc(planLineaTxt(r))}<br><span class="help" style="font-size:11px">${fechaDMY(r.fecha_estimada)} · ${r.condicion==='contado'?'contado':'a '+r.dias+' días de factura'}</span>${planEstadoExtra(r)}</span>
       <span style="display:flex;align-items:center;gap:8px;white-space:nowrap"><b>${sym} ${fmt(r.monto)}</b><span class="help" style="font-size:11px">${planIvaTxt(r.entidad_id)}</span>${planEstadoBadge(r)}${ganada?planCertBtn(r):''}</span></div>`).join('');
-  openModal('Plan de cobro · montos sin IVA', body, `<button class="btn ghost" onclick="closeModal()">Cerrar</button><button class="btn" onclick="closeModal();planAbrir('${cotId}')">Editar plan</button>`);
+  openModal('Forma de pago / Plan de cobro · montos sin IVA', body, `<button class="btn ghost" onclick="closeModal()">Cerrar</button><button class="btn" onclick="closeModal();planAbrir('${cotId}')">Editar plan</button>`);
 }
 window.planVer=planVer;
 
@@ -5655,7 +5659,15 @@ async function planAbrir(cotId, opts){
     else filas = planDeQuote(q.adicionalDe).map(r=>({tipo:r.tipo, descripcion:r.descripcion||'', porcentaje:r.porcentaje, fecha_estimada:'', condicion:r.condicion, dias:r.dias==null?'':r.dias,
       tc_criterio:r.tc_criterio||'', garantia:r.garantia||'', entidad_id:r.entidad_id, estado:'pendiente'}));
   }
-  PLAN_ED = { cotId, total, moneda:q.currency||'USD', ganada:(DB.quotes.find(x=>x.id===cotId)||{}).state==='ganada',
+  // Si el total de la OE cambió desde que se guardó el plan: los cobros pendientes se recalculan con su %,
+  // los ya certificados / facturados / cobrados conservan el monto. Queda un aviso para revisar y cerrar.
+  let avisoTotal='';
+  const sumaG=filas.reduce((a,r)=>a+(Number(r.monto)||0),0);
+  if(filas.length && filas.every(r=>r.monto!=null) && Math.abs(sumaG-total)>PLAN_TOL && !(esq&&esq.modo==='hitos')){
+    filas.forEach(r=>{ if(!r.estado||r.estado==='pendiente') r.monto=Math.round(total*Number(r.porcentaje||0))/100; else r.porcentaje=r4(Number(r.monto)/total*100); });
+    avisoTotal=`El total de la OE cambió desde que se cargó el plan (antes ${fmtN2(sumaG)}, ahora ${fmtN2(total)}). Los cobros pendientes se recalcularon con su %; revisá que sume 100 % y guardá (queda en el historial).`;
+  }
+  PLAN_ED = { cotId, total, avisoTotal, moneda:q.currency||'USD', ganada:(DB.quotes.find(x=>x.id===cotId)||{}).state==='ganada',
     filas: filas.length ? filas : [{tipo:'anticipo', descripcion:'', porcentaje:'', fecha_estimada:'', condicion:'contado', dias:'', tc_criterio:'', garantia:'', entidad_id:ent0, estado:'pendiente'}],
     ref:q.ref||'', volver:(opts&&opts.volver)||null,
     modo: esq&&esq.modo==='hitos' ? 'hitos' : 'simple', esq: esq&&esq.modo==='hitos' ? esq : null };
@@ -5672,7 +5684,7 @@ function planRender(){
         <select ${inp} onchange="planSet(${i},'tipo',this.value)">${PLAN_TIPOS.map(t=>`<option value="${t.id}" ${t.id===r.tipo?'selected':''}>${t.lbl}</option>`).join('')}</select>
         <input ${inp} placeholder="Detalle (ej. Certificación 1, en planta)" value="${esc(r.descripcion||'')}" onchange="planSet(${i},'descripcion',this.value)">
         <input ${inp} type="number" step="0.01" min="0" max="100" placeholder="%" value="${esc(String(r.porcentaje??''))}" onchange="planSet(${i},'porcentaje',this.value,true)">
-        <span style="font-size:12.5px;font-weight:600;text-align:right;white-space:nowrap">${sym} ${fmt(planMonto(r.porcentaje))}</span>
+        <input ${inp} type="number" step="0.01" min="0" title="Monto sin IVA (${sym}). Se calcula con el %; si lo redondeás, el % se ajusta solo." value="${r.monto===''||r.monto==null?'':Number(r.monto).toFixed(2)}" onchange="planSetMonto(${i},this.value)" style="text-align:right;font-weight:600">
         <input ${inp} type="date" title="Fecha estimada de cobro" value="${esc(r.fecha_estimada||'')}" onchange="planSet(${i},'fecha_estimada',this.value)">
         <button class="btn ghost sm" style="color:#b0584f" title="Quitar" onclick="planQuitar(${i})">×</button>
       </div>
@@ -5684,14 +5696,16 @@ function planRender(){
         <input ${inp} placeholder="Garantía (ej. póliza de caución)" value="${esc(r.garantia||'')}" onchange="planSet(${i},'garantia',this.value)">
       </div>
     </div>`).join('');
-  const ok = Math.abs(suma-100)<=0.01;
+  P.filas.forEach(r=>{ if(r.monto===''||r.monto==null) r.monto=planMonto(r.porcentaje); });
+  const sumaM = P.filas.reduce((a,r)=>a+(Number(r.monto)||0),0), difM = Math.round((P.total-sumaM)*100)/100;
+  const ok = Math.abs(suma-100)<=0.01 && Math.abs(difM)<=PLAN_TOL;
   const modoBtn = (m,l) => `<button class="btn ${P.modo===m?'':'ghost'} sm" onclick="planModo('${m}')">${l}</button>`;
   const modoBar = `<div style="display:flex;gap:6px;align-items:center;margin-bottom:12px"><span class="help">Forma de pago:</span>${modoBtn('simple','Plan simple')}${modoBtn('hitos','Contrato por hitos (directos / indirectos)')}</div><div class="help" style="font-size:12px;margin:-4px 0 10px">${PLAN_NOTA_IVA}</div>`;
   const pie = (P.ganada ? `<div class="field" style="margin-top:12px"><label>Motivo del cambio <span class="help" style="font-weight:400">(obligatorio: la OE ya está ganada, queda en el historial)</span></label><input id="planMotivo" placeholder="Ej.: el cliente pidió pasar el anticipo a enero"></div>` : '')
     + `<div id="planHist" style="margin-top:10px"><button class="btn ghost sm" onclick="planVerHistorial()">Ver historial de cambios</button></div>`;
   const motivoPrevio = (document.getElementById('planMotivo')||{}).value || '';
   if(P.modo==='hitos'){
-    openModal('Plan de cobro', modoBar + planHitosHtml() + pie,
+    openModal('Forma de pago / Plan de cobro', modoBar + planHitosHtml() + pie,
       `<button class="btn ghost" onclick="planCerrar()">Cancelar</button>
        <button class="btn ghost" onclick="planCopiarAOferta()" title="Escribe el resumen en el campo 'Forma de pago' que sale en el PDF">Copiar a la oferta</button>
        <button class="btn" onclick="planGuardar()">Guardar plan</button>`);
@@ -5710,17 +5724,32 @@ function planRender(){
       <button class="btn ghost sm" onclick="planGenerarCert()">Generar mensuales</button>
     </div>
     <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:8px 10px;border-radius:9px;background:${ok?'#eef4ea':'#fbeeee'};color:${ok?'#37432c':'#b0584f'}">
-      <span>Suma: <b>${fmtPct(suma)}%</b> ${ok?'✓':'— tiene que dar 100 %'}</span><span>${sym} ${fmt(planMonto(suma))} de ${sym} ${fmt(P.total)}</span>
+      <span>Suma: <b>${fmtPct(suma)}%</b> ${ok?'✓':'— tiene que dar 100 % y el total de la OE'}</span><span>${sym} ${fmtN2(sumaM)} de ${sym} ${fmtN2(P.total)}${Math.abs(difM)>=0.01?` · ${difM>0?'faltan':'sobran'} ${sym} ${fmtN2(Math.abs(difM))}${Math.abs(difM)<=PLAN_TOL?' (redondeo: lo absorbe el último cobro al guardar)':''}`:''}</span>
     </div>
+    ${Math.abs(difM)>=0.01 && P.filas.length ? `<div style="margin-top:6px"><button class="btn ghost sm" onclick="planAjustarUltimo()">Ajustar el último cobro para que cierre</button></div>` : ''}
+    ${P.avisoTotal ? `<div style="margin-top:8px;padding:8px 10px;border-radius:9px;background:#fbf4e6;color:#8a6420;font-size:12.5px">${P.avisoTotal}</div>` : ''}
     ${pie}`;
-  openModal('Plan de cobro', body,
+  openModal('Forma de pago / Plan de cobro', body,
     `<button class="btn ghost" onclick="planCerrar()">Cancelar</button>
      <button class="btn ghost" onclick="planCopiarAOferta()" title="Escribe el resumen en el campo 'Forma de pago' que sale en el PDF">Copiar a la oferta</button>
      <button class="btn" onclick="planGuardar()">Guardar plan</button>`);
   const mo=document.getElementById('planMotivo'); if(mo) mo.value=motivoPrevio;
 }
 function planMonto(pct){ return Math.round(PLAN_ED.total*(Number(pct)||0))/100; }
-function planSet(i,k,v,rerender){ PLAN_ED.filas[i][k]=v; if(k==='condicion' && v==='contado') PLAN_ED.filas[i].dias=''; if(rerender) planRender(); }
+// Diferencia de redondeo que se tolera entre la suma de los montos y el total de la OE (la absorbe el último cobro al guardar).
+const PLAN_TOL = 1;
+function planSet(i,k,v,rerender){ PLAN_ED.filas[i][k]=v; if(k==='condicion' && v==='contado') PLAN_ED.filas[i].dias='';
+  if(k==='porcentaje') PLAN_ED.filas[i].monto = v==='' ? '' : planMonto(v);   // el % calcula el monto
+  if(rerender) planRender(); }
+// El monto (sin IVA) se puede redondear a mano: el % se recalcula con 4 decimales.
+function planSetMonto(i,v){ const r=PLAN_ED.filas[i], m=Math.round(Number(v)*100)/100;
+  if(!(m>0)){ r.monto=''; r.porcentaje=''; } else { r.monto=m; r.porcentaje=r4(m/PLAN_ED.total*100); } planRender(); }
+function planAjustarUltimo(){ const f=PLAN_ED.filas, i=f.length-1; if(i<0) return;
+  const otros=f.slice(0,-1).reduce((a,r)=>a+(Number(r.monto)||0),0), m=Math.round((PLAN_ED.total-otros)*100)/100;
+  if(!(m>0)){ toast('Los otros cobros ya suman el total o más: revisá los montos.'); return; }
+  if(f[i].estado && !['pendiente','certificado'].includes(f[i].estado)){ toast('El último cobro ya está facturado o cobrado: ajustá otro.'); return; }
+  planSetMonto(i, m); }
+window.planSetMonto=planSetMonto; window.planAjustarUltimo=planAjustarUltimo;
 function planAgregar(){
   const f=PLAN_ED.filas, suma=f.reduce((a,r)=>a+(Number(r.porcentaje)||0),0), ult=f[f.length-1]||{};
   f.push({tipo:f.length?'saldo':'anticipo', descripcion:'', porcentaje: suma<100 ? Math.round((100-suma)*100)/100 : '', fecha_estimada:'',
@@ -5757,6 +5786,8 @@ function planValidar(){
   });
   const suma=f.reduce((a,r)=>a+(Number(r.porcentaje)||0),0);
   if(Math.abs(suma-100)>0.01) err.push(`Los porcentajes suman ${fmtPct(suma)} % (tienen que dar 100 %).`);
+  const sumaM=f.reduce((a,r)=>a+(Number(r.monto)||0),0), difM=Math.round((PLAN_ED.total-sumaM)*100)/100;
+  if(Math.abs(difM)>PLAN_TOL) err.push(`Los montos suman ${fmtN2(sumaM)} y el total de la OE es ${fmtN2(PLAN_ED.total)} (${difM>0?'faltan':'sobran'} ${fmtN2(Math.abs(difM))}). Usá "Ajustar el último cobro".`);
   return err;
 }
 async function planGuardar(){
@@ -5771,7 +5802,12 @@ async function planGuardar(){
     esquema={...P.esq, modo:'hitos'};
   } else {
     const err=planValidar(); if(err.length){ alert('No se puede guardar el plan:\n\n'+err.join('\n')); return; }
-    filas=P.filas.map(r=>({tipo:r.tipo, descripcion:(r.descripcion||'').trim(), porcentaje:Number(r.porcentaje), monto:planMonto(r.porcentaje),
+    // redondeo (≤ PLAN_TOL): lo absorbe el último cobro pendiente, así los montos cierran exacto con el total
+    { const dif=Math.round((P.total-P.filas.reduce((a,r)=>a+(Number(r.monto)||0),0))*100)/100;
+      const k=[...P.filas.keys()].reverse().find(j=>!P.filas[j].estado||P.filas[j].estado==='pendiente');
+      if(Math.abs(dif)>=0.01 && k!=null){ const r=P.filas[k]; r.monto=Math.round((Number(r.monto)+dif)*100)/100; }
+      const resto=r4(100-P.filas.reduce((a,r,j)=>a+(j===k?0:Number(r.porcentaje)||0),0)); if(k!=null && Math.abs(dif)>=0.01) P.filas[k].porcentaje=resto; }
+    filas=P.filas.map(r=>({tipo:r.tipo, descripcion:(r.descripcion||'').trim(), porcentaje:Number(r.porcentaje), monto:Number(r.monto),
       moneda:P.moneda, fecha_estimada:r.fecha_estimada, condicion:r.condicion, dias:r.condicion==='dias_factura'?Number(r.dias):null,
       tc_criterio:(r.tc_criterio||'').trim(), garantia:(r.garantia||'').trim(), entidad_id:r.entidad_id, estado:r.estado||'pendiente', cobranza_id:r.cobranza_id||'', id:r.id||''}));
   }
