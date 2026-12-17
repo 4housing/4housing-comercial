@@ -5827,7 +5827,7 @@ function planHitosHtml(){
   const comp=(Number(e.directos)||0)+(Number(e.indirectos)||0)+(Number(e.movilizacion)||0), dif=r2(P.total-comp);
   const hitosH = e.hitos.map((h,i)=>`<div style="border:1px solid var(--line);border-radius:9px;padding:8px;margin-bottom:6px;background:#fbfaf4">
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-        <input ${inp('150px')} placeholder="Nombre (ej. PMB 1)" value="${esc(h.nombre||'')}" onchange="planHitoSet(${i},'nombre',this.value)">
+        <input ${inp('150px')} placeholder="Nombre (ej. PMB 1)" value="${esc(h.nombre||'')}" onchange="planHitoSet(${i},'nombre',this.value,true)">
         ${num(h.pct, `planHitoSet(${i},'pct',this.value,true)`, '% contrato', '90px')}<span class="help">% del contrato</span>
         <button class="btn ghost sm" onclick="planTramoAgregar(${i})" title="Certificar este hito en partes (avance parcial o regla de crédito)">+ tramo</button>
         <button class="btn ghost sm" style="color:#b0584f;margin-left:auto" onclick="planHitoQuitar(${i})">×</button>
@@ -5835,13 +5835,13 @@ function planHitosHtml(){
       ${h.tramos.map((t,j)=>`<div style="display:flex;gap:8px;align-items:center;margin-top:6px;padding-left:14px">
         <span class="help" style="min-width:60px">${h.tramos.length>1?'Tramo '+(j+1):'Mes'}</span>
         ${h.tramos.length>1?num(t.pct, `planTramoSet(${i},${j},'pct',this.value,true)`, '% del hito', '90px')+'<span class="help">% del hito</span>':''}
-        ${fecha(t.fecha, `planTramoSet(${i},${j},'fecha',this.value)`)}
+        ${fecha(t.fecha, `planTramoSet(${i},${j},'fecha',this.value,true)`)}
         ${h.tramos.length>1?`<button class="btn ghost sm" style="color:#b0584f" onclick="planTramoQuitar(${i},${j})">×</button>`:''}
       </div>`).join('')}
     </div>`).join('');
   const movH = (Number(e.movilizacion)||0)>0 ? lbl('Movilización · subhitos (regla de crédito propia)') + e.mov_tramos.map((t,j)=>`<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
       <span class="help" style="min-width:70px">Subhito ${j+1}</span>${num(t.pct, `planMovSet(${j},'pct',this.value,true)`, '%', '80px')}<span class="help">%</span>
-      ${fecha(t.fecha, `planMovSet(${j},'fecha',this.value)`)}<button class="btn ghost sm" style="color:#b0584f" onclick="planMovQuitar(${j})">×</button></div>`).join('')
+      ${fecha(t.fecha, `planMovSet(${j},'fecha',this.value,true)`)}<button class="btn ghost sm" style="color:#b0584f" onclick="planMovQuitar(${j})">×</button></div>`).join('')
       + `<button class="btn ghost sm" onclick="planMovAgregar()">+ subhito</button>` : '';
   const g = planHitosGenerar(e, P.total);
   const prev = g.err.length ? `<div style="background:#fbeeee;color:#b0584f;border-radius:9px;padding:8px 10px;font-size:12.5px">${g.err.map(esc).join('<br>')}</div>`
@@ -5854,7 +5854,7 @@ function planHitosHtml(){
   return `<div class="help" style="margin-bottom:6px">OE <b>${esc(P.ref)}</b> · total ${sym} ${fmt(P.total)}. Cargá el esquema del contrato: la app arma los cobros.</div>`
     + lbl('Anticipo')
     + `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${num(e.anticipo_pct, `planEsqSet('anticipo_pct',this.value,true)`, '%', '80px')}<span class="help">% del total · se descuenta igual en cada certificación</span>
-       ${fecha(e.anticipo_fecha, `planEsqSet('anticipo_fecha',this.value)`)}${cond(e.anticipo_condicion, e.anticipo_dias, `planEsqSet('anticipo_condicion',this.value,true)`, `planEsqSet('anticipo_dias',this.value)`)}
+       ${fecha(e.anticipo_fecha, `planEsqSet('anticipo_fecha',this.value,true)`)}${cond(e.anticipo_condicion, e.anticipo_dias, `planEsqSet('anticipo_condicion',this.value,true)`, `planEsqSet('anticipo_dias',this.value,true)`)}
        <input ${inp('170px')} placeholder="Garantía (ej. póliza de caución)" value="${esc(e.anticipo_garantia||'')}" onchange="planEsqSet('anticipo_garantia',this.value)">
        <select ${inp()} title="Entidad que factura el anticipo" onchange="planEntidadCambio(this, v=>planEsqSet('anticipo_entidad',v))">${planEntOpts(e.anticipo_entidad)}</select></div>`
     + lbl('Composición del contrato')
@@ -5865,7 +5865,7 @@ function planHitosHtml(){
     + lbl('Hitos (el % se aplica a directos e indirectos)') + hitosH + `<button class="btn ghost sm" onclick="planHitoAgregar()">${ICO.plus} Hito</button>`
     + movH
     + lbl('Condiciones de las certificaciones')
-    + `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${cond(e.condicion, e.dias, `planEsqSet('condicion',this.value,true)`, `planEsqSet('dias',this.value)`)}
+    + `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${cond(e.condicion, e.dias, `planEsqSet('condicion',this.value,true)`, `planEsqSet('dias',this.value,true)`)}
        <input ${inp('300px')} placeholder="Criterio de TC (ej. BNA divisa vendedor último día hábil del mes)" value="${esc(e.tc_criterio||'')}" onchange="planEsqSet('tc_criterio',this.value)">
        <select ${inp()} title="Entidad que factura las certificaciones" onchange="planEntidadCambio(this, v=>planEsqSet('entidad_id',v))">${planEntOpts(e.entidad_id)}</select></div>`
     + lbl('Cobros que se generan') + prev;
