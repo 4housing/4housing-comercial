@@ -288,6 +288,8 @@ textarea.inp{resize:vertical;min-height:60px;}
 .cotz-form{min-width:0;}
 .cotz-form .field input,.cotz-form .field select{max-width:100%;}
 .cotz-form .card-b{max-height:none;}
+/* Página de la OE un poco más compacta en pantalla (la impresión no cambia) */
+@media screen{ .cotz-layout{zoom:.88;} }
 .prev-wrap{position:sticky;top:96px;}
 .prev-scale{transform-origin:top center;}
 .linkrow{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);}
@@ -1548,7 +1550,7 @@ const SB = {
   listCobroEntidades: () => sbFetch('/cobro_entidades?select=*&activa=eq.true&order=nombre'),
   listCobroHist:      (cotId) => sbFetch('/cobro_plan_historial?select=*&cotizacion_id=eq.'+cotId+'&order=creado_en.desc'),
   guardarCobroPlan:   (cotId, filas, motivo, esquema) => sbFetch('/rpc/cobro_plan_guardar', {method:'POST', body: JSON.stringify({p_cotizacion:cotId, p_filas:filas, p_motivo:motivo||null, p_esquema:esquema||null})}),
-  certificarCobro:    (id, fecha, nota, deshacer) => sbFetch('/rpc/cobro_plan_certificar', {method:'POST', body: JSON.stringify({p_id:id, p_fecha:fecha||null, p_nota:nota||null, p_deshacer:!!deshacer})}),
+  certificarCobro:    (id, fecha, nota, deshacer, monto, fechaSaldo) => sbFetch('/rpc/cobro_plan_certificar', {method:'POST', body: JSON.stringify(Object.assign({p_id:id, p_fecha:fecha||null, p_nota:nota||null, p_deshacer:!!deshacer}, monto!=null?{p_monto:monto, p_fecha_saldo:fechaSaldo||null}:{}))}),
   getCobroEsquema:    (cotId) => sbFetch('/cobro_esquema?select=config&cotizacion_id=eq.'+cotId),
   linkCobroPlanCobranza: (cotId, cobId) => sbFetch('/cobro_plan?cotizacion_id=eq.'+cotId+'&cobranza_id=is.null', {method:'PATCH', body: JSON.stringify({cobranza_id:cobId}), prefer:'return=minimal'}),
   addCobranza:  (c) => sbFetch('/cobranzas', {method:'POST', body: JSON.stringify(c)}).then(r=>r[0]),
@@ -1592,6 +1594,7 @@ function quoteToRow(q){
     nota1: q.nota1, nota2: q.nota2, ivanote: q.ivanote, estado: q.state,
     proyecto: q.proyecto || null, fecha_envio: q.fechaEnvio || null,
     sharepoint_url: q.sharepointUrl || null,
+    ...(q.adicionalDe ? { adicional_de: q.adicionalDe } : {}),   // adicional de otra OE ganada (mismo número de proyecto)
     comercial: q.comercial || null,
     unidad_negocio: q.unidad || 'rental',
     desc_tipo: q.descTipo || 'pct', desc_valor: (q.descValor===''||q.descValor==null)?0:num(q.descValor),
@@ -1636,7 +1639,7 @@ function rowToQuote(r){
     comercial: r.comercial||'',
     unidad: r.unidad_negocio||'rental',
     descTipo: r.desc_tipo||'pct', descValor: (r.desc_valor!=null && r.desc_valor!==0) ? r.desc_valor : '',
-    proyecto: r.proyecto||'', fechaEnvio: r.fecha_envio||'', sharepointUrl: r.sharepoint_url||'',
+    proyecto: r.proyecto||'', fechaEnvio: r.fecha_envio||'', sharepointUrl: r.sharepoint_url||'', adicionalDe: r.adicional_de||'',
     costeo: r.costeo||null, modulos:(r.modulos!=null?r.modulos:''), tamModulos:r.tam_modulos||'', m2:(r.m2_totales!=null?r.m2_totales:''),
     state: r.estado||'borrador', created: r.created_at ? Date.parse(r.created_at) : Date.now(),
     fechaEstado: r.fecha_estado ? Date.parse(r.fecha_estado) : null
@@ -4827,6 +4830,7 @@ window.copiarLinkCotizacion = copiarLinkCotizacion;
 async function newVersion(id){
   const base = DB.quotes.find(x=>x.id===id);
   if(!base) return;
+  if(base.adicionalDe){ toast('Un adicional no tiene versiones: editalo, o creá otro adicional desde la OE original.'); return; }
   if(!base.seq){ toast('Guardá la cotización original antes de versionar.'); return; }
   // Mayor versión existente para este número de oferta (misma línea)
   const maxVer = DB.quotes.filter(q=>q.seq===base.seq)
@@ -4853,6 +4857,37 @@ async function newVersion(id){
 // versión de la MISMA oferta.
 // El número no se pide acá sino al guardar, igual que en una cotización nueva:
 // así no queda un hueco en la numeración si se vuelve sin guardar.
+// ---- Adicionales de una OE ganada ----
+// Un adicional es una OE nueva del MISMO proyecto (OE-V-4417-A1, A2…): sus propios ítems y su propio
+// plan de cobro (la misma condición que la original o una nueva). Al ganarlo genera su cobranza y el
+// aviso a Administración con el número 4417; no crea otro proyecto en Compras / Planificación ni toca
+// la OE original.
+function adicFamiliaIds(q){ return q.seq!=null ? familiaOE(q).map(x=>x.id) : [q.id]; }
+function adicDe(q){ const ids=adicFamiliaIds(q); return DB.quotes.filter(x=>x.adicionalDe && ids.includes(x.adicionalDe)).sort((a,b)=>String(a.ref).localeCompare(String(b.ref),undefined,{numeric:true})); }
+function adicCardHtml(q){
+  if(!q.id) return '';
+  if(q.adicionalDe){ const p=DB.quotes.find(x=>x.id===q.adicionalDe);
+    return `<div class="card"><div class="card-b" style="font-size:12.5px">Adicional de <a href="#" onclick="editQuote('${q.adicionalDe}');return false"><b>${esc(p?p.ref:'la OE original')}</b></a> — mismo proyecto; tiene su propio plan de cobro y su propia cobranza.</div></div>`; }
+  const ads=adicDe(q), ganada=familiaOE(q).some(x=>x.state==='ganada');
+  if(!ganada && !ads.length) return '';
+  return `<div class="card"><div class="card-h"><h3>Adicionales</h3>${ganada?`<button class="btn sm" onclick="nuevoAdicional('${q.id}')">+ Adicional</button>`:''}</div><div class="card-b" style="font-size:12.5px">
+    ${ads.length ? ads.map(a=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-bottom:1px dashed var(--line)"><a href="#" onclick="editQuote('${a.id}');return false"><b>${esc(a.ref)}</b> ${esc(a.title||'')}</a><span class="help">${esc(stLabel(a.state))} · ${curSym(a.currency)} ${fmt(quoteTotal(a))}</span></div>`).join('')
+      : '<span class="help">Sin adicionales. Para sumar trabajos a este proyecto, creá un adicional (con su propio plan de cobro).</span>'}</div></div>`;
+}
+async function nuevoAdicional(parentId){
+  const base=DB.quotes.find(x=>x.id===parentId); if(!base||!base.seq){ toast('Guardá la OE original primero.'); return; }
+  const ganada=familiaOE(base).find(x=>x.state==='ganada')||base;
+  const n=adicDe(base).length+1;
+  if(!confirm(`¿Crear el adicional ${n} del proyecto ${String(base.seq).padStart(4,'0')}?\n\nEs una OE nueva (${refStr(base.seq,1,'ventas').replace(/-01$/,'-A'+n)}) con el mismo cliente y proyecto, sin ítems. Le cargás ítems y su plan de cobro (podés copiar la condición de la original).`)) return;
+  const nueva=JSON.parse(JSON.stringify(ganada));
+  Object.assign(nueva, { id:null, seq:null, version:1, ref:refStr(base.seq,1,'ventas').replace(/-01$/,'-A'+n), adicionalDe:ganada.id,
+    state:'borrador', dateISO:todayISO(), created:Date.now(), items:[], fechaEnvio:null, fromOppId:null, costeo:null,
+    title:'Adicional '+n+' — '+(ganada.title||ganada.proyecto||'') });
+  CUR=nueva;
+  try{ await saveQuote({silent:true, state:'borrador'}); toast('Adicional '+nueva.ref+' creado'); renderEditor(false); }catch(e){}
+}
+window.nuevoAdicional=nuevoAdicional;
+
 function duplicateQuote(id){
   const base = DB.quotes.find(x=>x.id===id);
   if(!base){ toast('Guardá la cotización antes de duplicarla.'); return; }
@@ -4868,6 +4903,7 @@ function duplicateQuote(id){
   copia.fechaEnvio = null;     // el envío pertenece a la original
   copia.sharepointUrl = null;  // que se cree su propia carpeta (ventas)
   copia.fromOppId = null;      // no robarle la oportunidad de origen a la original
+  copia.adicionalDe = '';      // la copia es una oferta nueva, no un adicional
   CUR = copia;
   renderEditor(true);
   toast('Copia lista: editá lo que haga falta y guardá para asignarle número');
@@ -5028,6 +5064,7 @@ function renderEditor(isNew){
         <div class="field"><label>m² totales</label><input id="e_m2" type="number" value="${esc(String(CUR.m2??''))}" placeholder="ej. 180"></div>
       </div></div>` : ''}
       ${CUR.unidad==='ventas' ? planCardHtml(CUR) : ''}
+      ${CUR.unidad==='ventas' ? adicCardHtml(CUR) : ''}
 
       ${panelOrigen}
 
@@ -5553,27 +5590,48 @@ function planCertBtn(r){
   if(r.estado==='certificado') return `<button class="btn ghost sm" onclick="planCertificar('${r.id}',true)" title="Volver a pendiente (no se factura)">Deshacer</button>`;
   return '';
 }
+// Certificar: fecha, monto certificado y nota. Si se certifica MENOS que lo previsto, la diferencia
+// queda como un cobro nuevo "Saldo de …" pendiente (con su fecha), y Administración recibe el aviso
+// del certificado y el del plan cambiado. Certificar MÁS es renegociar: se hace con Editar plan.
 async function planCertificar(id, deshacer){
   const r=(DB.cobroPlan||[]).find(x=>x.id===id); if(!r) return;
-  let fecha=null, nota=null;
-  if(deshacer){ if(!confirm('¿Deshacer la certificación de este cobro? Vuelve a pendiente.')) return; }
-  else {
-    fecha=prompt('Fecha de certificación (AAAA-MM-DD):', new Date().toISOString().slice(0,10)); if(fecha===null) return;
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(fecha.trim())){ toast('Fecha inválida'); return; }
-    nota=prompt('Nota para Facturación (opcional, ej. "PMB 2 aprobado por Fluor, acta del 15/12"):','');
-    if(nota===null) return;
-    if(!confirm(`¿Certificar "${planLineaTxt(r)}" por ${curSym(r.moneda)} ${fmt(r.monto)}?\n\nPasa a "a facturar" y se avisa a Administración por mail y Teams.`)) return;
-  }
+  if(deshacer){ if(!confirm('¿Deshacer la certificación de este cobro? Vuelve a pendiente.')) return; return planCertEnviar(r, true); }
+  const sym=curSym(r.moneda), mas30=(()=>{ const d=new Date((r.fecha_estimada||todayISO())+'T00:00:00'); d.setDate(d.getDate()+30); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); })();
+  const body=`<div class="help" style="font-size:12.5px;margin-bottom:10px">${esc(planLineaTxt(r))} · previsto <b>${sym} ${fmtN2(r.monto)}</b> sin IVA. Pasa a "a facturar" y se avisa a Administración por mail y Teams.</div>
+    <div class="frow c2"><div class="field"><label>Fecha de certificación</label><input id="pc_f" type="date" value="${todayISO()}"></div>
+    <div class="field"><label>Monto certificado (${sym}, sin IVA)</label><input id="pc_m" type="number" step="0.01" min="0" value="${Number(r.monto).toFixed(2)}" oninput="planCertDif()"></div></div>
+    <div id="pc_saldo" style="display:none" class="field"><label>Fecha estimada del saldo <span class="help" style="font-weight:400" id="pc_dif"></span></label><input id="pc_fs" type="date" value="${mas30}"></div>
+    <div class="field"><label>Nota para Facturación (opcional)</label><input id="pc_n" placeholder='ej. "PMB 2 aprobado por Fluor, acta del 15/12"'></div>`;
+  window._pcR=r;
+  openModal('Certificar cobro', body, `<button class="btn ghost" onclick="planVer('${r.cotizacion_id}')">Volver</button><button class="btn" onclick="planCertOk()">Certificar</button>`);
+}
+function fmtN2(n){ return Number(n||0).toLocaleString('es-AR',{minimumFractionDigits:2, maximumFractionDigits:2}); }
+function planCertDif(){
+  const r=window._pcR, m=Number(document.getElementById('pc_m').value), d=Math.round((Number(r.monto)-m)*100)/100;
+  document.getElementById('pc_saldo').style.display = (m>0 && d>0.009) ? '' : 'none';
+  document.getElementById('pc_dif').textContent = (m>0 && d>0.009) ? `— quedan ${curSym(r.moneda)} ${fmtN2(d)} como "Saldo de …", pendiente` : '';
+}
+async function planCertOk(){
+  const r=window._pcR, f=document.getElementById('pc_f').value, m=Number(document.getElementById('pc_m').value), nota=document.getElementById('pc_n').value.trim();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(f)){ toast('Fecha inválida'); return; }
+  if(!(m>0)){ toast('Ingresá el monto certificado'); return; }
+  if(m-Number(r.monto)>0.009){ alert('Se certifica más que lo previsto en el plan.\n\nEso cambia el plan: usá "Editar plan" (con el motivo) para ajustar los montos y después certificá.'); return; }
+  const parcial = Number(r.monto)-m>0.009;
+  await planCertEnviar(r, false, f, nota, parcial?m:null, parcial?document.getElementById('pc_fs').value:null);
+}
+async function planCertEnviar(r, deshacer, fecha, nota, monto, fechaSaldo){
   try{
-    await SB.certificarCobro(id, fecha&&fecha.trim(), nota, !!deshacer);
-    Object.assign(r, deshacer ? {estado:'pendiente', certificado_en:null, certificado_por:null, certificado_nota:null}
-                              : {estado:'certificado', certificado_en:fecha.trim(), certificado_por:(AUTH_USER&&AUTH_USER.email)||'', certificado_nota:nota||null});
-    toast(deshacer ? 'Certificación deshecha' : 'Cobro certificado: se avisó a Administración');
+    await SB.certificarCobro(r.id, fecha, nota, !!deshacer, monto, fechaSaldo);
+    try{ const pl=await SB.listCobroPlan(); if(Array.isArray(pl)) DB.cobroPlan=pl; }catch(_){
+      Object.assign(r, deshacer ? {estado:'pendiente', certificado_en:null, certificado_por:null, certificado_nota:null}
+                                : {estado:'certificado', certificado_en:fecha, certificado_por:(AUTH_USER&&AUTH_USER.email)||'', certificado_nota:nota||null}); }
+    toast(deshacer ? 'Certificación deshecha' : (monto!=null ? 'Certificado por el monto parcial; el saldo quedó pendiente. Se avisó a Administración' : 'Cobro certificado: se avisó a Administración'));
     const box=document.getElementById('planResumen'), q=planQuoteActual(r.cotizacion_id);
     if(box && q){ const tmp=document.createElement('div'); tmp.innerHTML=planCardHtml(q); const nb=tmp.querySelector('#planResumen'); if(nb) box.innerHTML=nb.innerHTML; }
     planVer(r.cotizacion_id);
   }catch(e){ alert('No se pudo:\n\n'+planErr(e)); }
 }
+window.planCertDif=planCertDif; window.planCertOk=planCertOk;
 window.planCertificar=planCertificar;
 
 // ---- Editor (modal) ----
@@ -5585,7 +5643,14 @@ async function planAbrir(cotId, opts){
   const total = quoteTotal(q);
   if(!(total>0)){ toast('La OE no tiene total: cargá los ítems antes del plan de cobro.'); return; }
   const ent0 = (DB.cobroEntidades[0]||{}).id || '';
-  const filas = planDeQuote(cotId).map(r=>({...r, fecha_estimada:r.fecha_estimada||'', dias:r.dias==null?'':r.dias}));
+  let filas = planDeQuote(cotId).map(r=>({...r, fecha_estimada:r.fecha_estimada||'', dias:r.dias==null?'':r.dias}));
+  // Adicional sin plan: ofrece copiar la condición de pago de la OE original (porcentajes y condiciones, sin fechas)
+  if(!filas.length && q.adicionalDe && planDeQuote(q.adicionalDe).length && confirm('¿Copiar la condición de pago de la OE original?\n\nSe copian los porcentajes, condiciones, entidad, TC y garantía; las fechas las cargás vos. Si es una condición nueva, tocá Cancelar.')){
+    let pe=null; try{ const r=await SB.getCobroEsquema(q.adicionalDe); pe=(Array.isArray(r)&&r[0]&&r[0].config)||null; }catch(_){ }
+    if(pe && pe.modo==='hitos') esq=JSON.parse(JSON.stringify(pe));
+    else filas = planDeQuote(q.adicionalDe).map(r=>({tipo:r.tipo, descripcion:r.descripcion||'', porcentaje:r.porcentaje, fecha_estimada:'', condicion:r.condicion, dias:r.dias==null?'':r.dias,
+      tc_criterio:r.tc_criterio||'', garantia:r.garantia||'', entidad_id:r.entidad_id, estado:'pendiente'}));
+  }
   PLAN_ED = { cotId, total, moneda:q.currency||'USD', ganada:(DB.quotes.find(x=>x.id===cotId)||{}).state==='ganada',
     filas: filas.length ? filas : [{tipo:'anticipo', descripcion:'', porcentaje:'', fecha_estimada:'', condicion:'contado', dias:'', tc_criterio:'', garantia:'', entidad_id:ent0, estado:'pendiente'}],
     ref:q.ref||'', volver:(opts&&opts.volver)||null,
@@ -5815,13 +5880,21 @@ function planHitosGenerar(e, total){
 }
 // Mantiene el estado (facturado / cobrado) y la cobranza de los cobros que ya existían,
 // emparejando por hito + tramo. Si un cobro ya facturado o cobrado desaparece, avisa.
+// Los "Saldo de …" (lo que quedó sin certificar cuando se certificó por menos) se conservan: el cobro
+// certificado mantiene su monto y el saldo sigue aparte (juntos suman lo mismo que el tramo del esquema).
+const PLAN_SALDO_RX = /^Saldo de /;
 function planHitosConservar(nuevas, viejas){
+  const saldos = viejas.filter(r=>PLAN_SALDO_RX.test(r.descripcion||'')); viejas = viejas.filter(r=>!PLAN_SALDO_RX.test(r.descripcion||''));
   const clave = r => r.tipo==='anticipo' ? 'anticipo' : r.tipo==='movilizacion' ? 'mov|'+r._idx : 'hito|'+r.hito+'|'+r._idx;
   const idx={}; viejas.forEach(r=>{ const k=(r.tipo||'')+'|'+(r.hito||''); idx[k]=(idx[k]||0); r._idx=idx[k]++; });
   const mapa={}; viejas.forEach(r=>{ mapa[clave(r)]=r; });
   const usadas=new Set();
   // id: la base actualiza ese cobro en vez de recrearlo (conserva certificado / factura / pagos)
-  nuevas.forEach(n=>{ const v=mapa[n.clave]; if(v){ n.id=v.id||''; n.estado=v.estado||'pendiente'; n.cobranza_id=v.cobranza_id||''; usadas.add(n.clave); } else { n.id=''; n.estado='pendiente'; } });
+  nuevas.forEach(n=>{ const v=mapa[n.clave]; if(v){ n.id=v.id||''; n.estado=v.estado||'pendiente'; n.cobranza_id=v.cobranza_id||''; usadas.add(n.clave);
+      const sd = saldos.filter(x=>x.descripcion==='Saldo de '+(v.descripcion||''));
+      if(sd.length && v.estado!=='pendiente'){ n.monto=Number(v.monto); n.porcentaje=Number(v.porcentaje);
+        sd.forEach(x=>{ const {_idx, ...y}=x; nuevas.push({...y, monto:Number(x.monto), porcentaje:Number(x.porcentaje), clave:'saldo|'+x.id}); }); }
+    } else { n.id=''; n.estado='pendiente'; } });
   return viejas.filter(v=> v.estado && v.estado!=='pendiente' && !usadas.has(clave(v)));
 }
 async function planNuevaEntidad(){
@@ -6002,7 +6075,7 @@ async function saveQuote(opts){
       CUR.state = opts.state || 'borrador';
       // Cotización nueva: si nace enviada, registra la fecha de envío.
       if(CUR.state==='enviada') CUR.fechaEnvio = new Date().toISOString();
-      if(!CUR.seq){
+      if(!CUR.seq && !CUR.adicionalDe){   // un adicional no toma número nuevo: usa el del proyecto (OE-V-4417-A1)
         CUR.seq = await SB.nextSeq(CUR.unidad);  // serie correlativa propia de la unidad
         CUR.ref = refStr(CUR.seq, CUR.version||1, CUR.unidad);
       }
