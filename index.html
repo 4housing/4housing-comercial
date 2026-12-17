@@ -5518,6 +5518,10 @@ const PLAN_TIPOS = [
 ];
 const planTipoLbl = id => ((PLAN_TIPOS.find(t=>t.id===id)||{}).lbl||id).replace(/ \(.*\)$/,'');
 function planDeQuote(qId){ return (DB.cobroPlan||[]).filter(r=>r.cotizacion_id===qId).sort((a,b)=>a.orden-b.orden); }
+// Los montos del plan son SIN IVA (como el total de la OE). IVA estimado por la entidad que factura:
+// Argentina 21 %; otro país, se define al facturar (Administración guarda la alícuota real).
+function planIvaTxt(entidadId){ return String(entidadId||'').startsWith('ar_') ? '+ IVA 21 %' : '+ IVA (alícuota al facturar)'; }
+const PLAN_NOTA_IVA = 'Todos los montos son <b>sin IVA</b>; el IVA se suma al facturar (21 % si factura una entidad argentina).';
 function planEntidadNombre(id){ const e=(DB.cobroEntidades||[]).find(x=>x.id===id); return e?e.nombre:(id||'—'); }
 // ¿El plan guardado de esta OE alcanza para ganarla?
 function planCompleto(q){
@@ -5555,8 +5559,8 @@ function planCardHtml(q){
     const tot = filas.reduce((a,r)=>a+Number(r.monto||0),0), cnt = k => filas.filter(r=>r.estado===k).length;
     const prox = filas.filter(r=>r.estado==='pendiente'||r.estado==='certificado').sort((a,b)=>String(a.fecha_estimada).localeCompare(String(b.fecha_estimada)))[0];
     const est = Object.keys(PLAN_EST).filter(k=>cnt(k)).map(k=>`${cnt(k)} ${PLAN_EST[k][0].toLowerCase()}`).join(' · ');
-    cuerpo = `<div style="font-size:13px"><b>${filas.length} cobro${filas.length>1?'s':''}</b> · ${sym} ${fmt(tot)} · <span class="help">${esc(est)}</span></div>`
-      + (prox ? `<div class="help" style="font-size:12px;margin-top:3px">Próximo: ${esc(planLineaTxt(prox))} — ${fechaDMY(prox.fecha_estimada)} · ${sym} ${fmt(prox.monto)}</div>` : '')
+    cuerpo = `<div style="font-size:13px"><b>${filas.length} cobro${filas.length>1?'s':''}</b> · ${sym} ${fmt(tot)} <span class="help">sin IVA</span> · <span class="help">${esc(est)}</span></div>`
+      + (prox ? `<div class="help" style="font-size:12px;margin-top:3px">Próximo: ${esc(planLineaTxt(prox))} — ${fechaDMY(prox.fecha_estimada)} · ${sym} ${fmt(prox.monto)} ${planIvaTxt(prox.entidad_id)}</div>` : '')
       + (planCompleto(q) ? '' : `<div style="color:#b0584f;font-size:12.5px;margin-top:6px">El plan no suma 100 % o le faltan fechas.</div>`);
   }
   const btn = (DB.cobroPlanOk && q.id) ? `<span style="display:flex;gap:6px">${filas.length?`<button class="btn ghost sm" onclick="planVer('${q.id}')">Ver / certificar</button>`:''}<button class="btn sm" onclick="planAbrir('${q.id}')">${filas.length?'Editar':'Cargar'} plan</button></span>` : '';
@@ -5568,11 +5572,11 @@ function planVer(cotId){
   const q = planQuoteActual(cotId); if(!q) return;
   const filas = planDeQuote(cotId), sym = curSym(q.currency);
   const ganada = q.state==='ganada' || (DB.quotes.find(x=>x.id===cotId)||{}).state==='ganada';
-  const body = `<div class="help" style="font-size:12px;margin-bottom:8px">${esc(q.ref||'')} · ${esc(q.client||'')}. ${ganada?'Cuando se cumple un hito, <b>Certificar</b>: pasa a "a facturar" y se avisa a Administración por mail y Teams.':'Se puede certificar cuando la OE esté ganada.'}</div>`
+  const body = `<div class="help" style="font-size:12px;margin-bottom:8px">${esc(q.ref||'')} · ${esc(q.client||'')}. ${ganada?'Cuando se cumple un hito, <b>Certificar</b>: pasa a "a facturar" y se avisa a Administración por mail y Teams.':'Se puede certificar cuando la OE esté ganada.'} ${PLAN_NOTA_IVA}</div>`
     + filas.map(r=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:12.5px">
       <span style="min-width:0">${esc(planLineaTxt(r))}<br><span class="help" style="font-size:11px">${fechaDMY(r.fecha_estimada)} · ${r.condicion==='contado'?'contado':'a '+r.dias+' días de factura'}</span>${planEstadoExtra(r)}</span>
-      <span style="display:flex;align-items:center;gap:8px;white-space:nowrap"><b>${sym} ${fmt(r.monto)}</b>${planEstadoBadge(r)}${ganada?planCertBtn(r):''}</span></div>`).join('');
-  openModal('Plan de cobro', body, `<button class="btn ghost" onclick="closeModal()">Cerrar</button><button class="btn" onclick="closeModal();planAbrir('${cotId}')">Editar plan</button>`);
+      <span style="display:flex;align-items:center;gap:8px;white-space:nowrap"><b>${sym} ${fmt(r.monto)}</b><span class="help" style="font-size:11px">${planIvaTxt(r.entidad_id)}</span>${planEstadoBadge(r)}${ganada?planCertBtn(r):''}</span></div>`).join('');
+  openModal('Plan de cobro · montos sin IVA', body, `<button class="btn ghost" onclick="closeModal()">Cerrar</button><button class="btn" onclick="closeModal();planAbrir('${cotId}')">Editar plan</button>`);
 }
 window.planVer=planVer;
 
@@ -5682,7 +5686,7 @@ function planRender(){
     </div>`).join('');
   const ok = Math.abs(suma-100)<=0.01;
   const modoBtn = (m,l) => `<button class="btn ${P.modo===m?'':'ghost'} sm" onclick="planModo('${m}')">${l}</button>`;
-  const modoBar = `<div style="display:flex;gap:6px;align-items:center;margin-bottom:12px"><span class="help">Forma de pago:</span>${modoBtn('simple','Plan simple')}${modoBtn('hitos','Contrato por hitos (directos / indirectos)')}</div>`;
+  const modoBar = `<div style="display:flex;gap:6px;align-items:center;margin-bottom:12px"><span class="help">Forma de pago:</span>${modoBtn('simple','Plan simple')}${modoBtn('hitos','Contrato por hitos (directos / indirectos)')}</div><div class="help" style="font-size:12px;margin:-4px 0 10px">${PLAN_NOTA_IVA}</div>`;
   const pie = (P.ganada ? `<div class="field" style="margin-top:12px"><label>Motivo del cambio <span class="help" style="font-weight:400">(obligatorio: la OE ya está ganada, queda en el historial)</span></label><input id="planMotivo" placeholder="Ej.: el cliente pidió pasar el anticipo a enero"></div>` : '')
     + `<div id="planHist" style="margin-top:10px"><button class="btn ghost sm" onclick="planVerHistorial()">Ver historial de cambios</button></div>`;
   const motivoPrevio = (document.getElementById('planMotivo')||{}).value || '';
@@ -5695,7 +5699,7 @@ function planRender(){
     return;
   }
   const body = modoBar + `
-    <div class="help" style="margin-bottom:10px">OE <b>${esc(P.ref)}</b> · total ${sym} ${fmt(P.total)} · una fila por cobro. Todas las fechas son obligatorias (son estimadas: se pueden ajustar después).</div>
+    <div class="help" style="margin-bottom:10px">OE <b>${esc(P.ref)}</b> · total ${sym} ${fmt(P.total)} sin IVA · una fila por cobro. Todas las fechas son obligatorias (son estimadas: se pueden ajustar después).</div>
     ${filasHtml}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 12px">
       <button class="btn ghost sm" onclick="planAgregar()">${ICO.plus} Agregar cobro</button>
